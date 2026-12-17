@@ -3,6 +3,7 @@
 from flask import Flask, g, jsonify, render_template, request, session
 
 from config import Config
+from app.auth.cognito_service import is_cognito_active
 from app.auth.security import get_csrf_token, verify_csrf_request
 from app.aws_services.cloudwatch_logger import configure_logging
 from app.database.dynamodb_service import is_dynamodb_active
@@ -62,9 +63,11 @@ def create_app(config_class=Config) -> Flask:
 
         return {
             "current_user": user,
-            "is_logged_in": bool(session.get("user_id")),
+            "is_logged_in": bool(session.get("id_token") or session.get("user_id")),
             "db_backend_label": "AWS DynamoDB" if is_dynamodb_active() else "Local SQLite Mode",
             "is_aws_ddb": is_dynamodb_active(),
+            "cognito_active": is_cognito_active(),
+            "s3_configured": bool(app.config.get("S3_BUCKET_NAME")),
             "sns_configured": is_sns_configured(),
             "is_dev_mode": app.config.get("FLASK_ENV") != "production",
             "unread_alert_count": unread_count,

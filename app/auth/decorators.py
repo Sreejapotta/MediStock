@@ -1,9 +1,12 @@
-"""Session authentication and role-based access control decorators."""
+"""Session/Cognito authentication and role-based access control decorators."""
 
 from functools import wraps
-from flask import flash, g, jsonify, redirect, request, session, url_for
+from flask import current_app, flash, g, jsonify, redirect, request, session, url_for
+import jwt
 
-from app.database.users_repo import get_user_by_id
+from app.auth.cognito_service import CognitoAuthError, is_cognito_active, refresh_tokens
+from app.auth.token_verifier import verify_cognito_token
+from app.database.users_repo import get_user_by_id, upsert_cognito_user
 
 
 def _unauthorized_response():
@@ -13,7 +16,73 @@ def _unauthorized_response():
     return redirect(url_for("auth.login", next=request.path))
 
 
+def _load_cognito_user() -> dict | None:
+    id_token = session.get("id_token")
+    access_token = session.get("access_token")
+    if not id_token or not access_token:
+        return None
+
+    try:
+        id_claims = verify_cognito_token(id_token, expected_token_use="id")
+        access_claims = verify_cognito_token(access_token, expected_token_use="access")
+    except jwt.ExpiredSignatureError:
+        refresh_token = session.get("refresh_token")
+        sub = session.get("user_sub", "")
+        if not refresh_token:
+            session.clear()
+            return None
+        try:
+            refreshed = refresh_tokens(refresh_token, sub)
+            if not refreshed.get("IdToken") or not refreshed.get("AccessToken"):
+                session.clear()
+                return None
+            session["id_token"] = refreshed["IdToken"]
+            session["access_token"] = refreshed["AccessToken"]
+            id_claims = verify_cognito_token(session["id_token"], expected_token_use="id")
+            access_claims = verify_cognito_token(session["access_token"], expected_token_use="access")
+        except (CognitoAuthError, jwt.InvalidTokenError):
+            session.clear()
+            return None
+    except jwt.InvalidTokenError as exc:
+        current_app.logger.warning("Invalid Cognito token rejected: %s", exc)
+        session.clear()
+        return None
+
+    user_id = id_claims.get("sub")
+    if not user_id or user_id != access_claims.get("sub"):
+        session.clear()
+        return None
+
+    groups = id_claims.get("cognito:groups", [])
+    if "Admin" in groups:
+        default_role = "Admin"
+    elif "Inventory Manager" in groups:
+        default_role = "Inventory Manager"
+    else:
+        default_role = "Staff"
+
+    name = id_claims.get("name") or id_claims.get("email", "User")
+    email = id_claims.get("email", "")
+
+    profile = get_user_by_id(user_id)
+    if not profile:
+        profile = upsert_cognito_user(user_id=user_id, name=name, email=email, role=default_role)
+    elif "Admin" in groups and profile.get("role") != "Admin":
+        profile["role"] = "Admin"
+
+    if profile.get("status", "ACTIVE") != "ACTIVE":
+        session.clear()
+        return None
+
+    safe_user = dict(profile)
+    safe_user.pop("password_hash", None)
+    return safe_user
+
+
 def _load_authenticated_user() -> dict | None:
+    if is_cognito_active():
+        return _load_cognito_user()
+
     user_id = session.get("user_id")
     if not user_id:
         return None
@@ -27,7 +96,7 @@ def _load_authenticated_user() -> dict | None:
 
 
 def login_required(view_func):
-    """Protect a route by verifying an active authenticated session."""
+    """Protect a route by verifying an active authenticated session or Cognito JWTs."""
 
     @wraps(view_func)
     def wrapped(*args, **kwargs):

@@ -30,7 +30,8 @@ def main() -> int:
     for tbl in [
         os.environ.get("DYNAMODB_USERS_TABLE", "MediStock_Users"),
         os.environ.get("DYNAMODB_MEDICINES_TABLE", "MediStock_Medicines"),
-        os.environ.get("DYNAMODB_ACTIVITIES_TABLE", "MediStock_InventoryActivities"),
+        os.environ.get("DYNAMODB_SUPPLIERS_TABLE", "MediStock_Suppliers"),
+        os.environ.get("DYNAMODB_MOVEMENTS_TABLE", "MediStock_StockMovements"),
         os.environ.get("DYNAMODB_NOTIFICATIONS_TABLE", "MediStock_Notifications"),
     ]:
         desc = ddb.describe_table(TableName=tbl)["Table"]
@@ -59,6 +60,13 @@ def main() -> int:
     lam = session.client("lambda")
     fn = lam.get_function(FunctionName="MediStock-StockExpiryMonitor")["Configuration"]
     print(f"[OK] Lambda Function: {fn['FunctionName']} ({fn['Runtime']})")
+
+    # 6. Verify CloudWatch Log Group
+    logs = session.client("logs")
+    cw_group = os.environ.get("CLOUDWATCH_LOG_GROUP", "/medistock/application")
+    groups = logs.describe_log_groups(logGroupNamePrefix=cw_group).get("logGroups", [])
+    if any(g.get("logGroupName") == cw_group for g in groups):
+        print(f"[OK] CloudWatch Log Group: {cw_group}")
 
     print("\nAll live AWS service checks passed!")
     return 0

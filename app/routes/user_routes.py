@@ -1,9 +1,10 @@
 """User management (Admin only) and user profile/settings routes."""
 
 import re
-from flask import Blueprint, current_app, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, flash, g, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from app.auth.cognito_service import CognitoAuthError, change_user_password, is_cognito_active
 from app.auth.decorators import admin_required, login_required
 from app.auth.security import validate_password_strength
 from app.database.dynamodb_service import is_dynamodb_active
@@ -169,6 +170,14 @@ def profile():
                 flash(pw_err, "danger")
                 return redirect(url_for("users.profile"))
 
+            if is_cognito_active():
+                try:
+                    change_user_password(session.get("access_token", ""), current_pw, new_pw)
+                    flash("Cognito password updated successfully.", "success")
+                except CognitoAuthError as exc:
+                    flash(str(exc), "danger")
+                return redirect(url_for("users.profile"))
+
             full_user = get_user_by_id(g.current_user["user_id"])
             if not full_user or not check_password_hash(full_user.get("password_hash", ""), current_pw):
                 flash("Current password is incorrect.", "danger")
@@ -208,4 +217,6 @@ def profile():
         user=g.current_user,
         db_backend="AWS DynamoDB" if is_dynamodb_active() else "SQLite Local Fallback",
         sns_configured=is_sns_configured(),
+        cognito_active=is_cognito_active(),
+        s3_configured=bool(current_app.config.get("S3_BUCKET_NAME")),
     )

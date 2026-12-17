@@ -4,11 +4,16 @@ from collections import defaultdict
 import csv
 import io
 from datetime import datetime, timezone
-from flask import Blueprint, Response, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, Response, current_app, flash, g, redirect, render_template, request, url_for
 from fpdf import FPDF
 from fpdf.enums import XPos, YPos
 
 from app.auth.decorators import login_required
+from app.aws_services.s3_service import (
+    generate_presigned_download_url,
+    list_reports_in_s3,
+    upload_bytes_to_s3,
+)
 from app.database.activities_repo import filter_movements
 from app.database.medicines_repo import list_all_medicines
 from app.database.suppliers_repo import list_all_suppliers
@@ -354,6 +359,9 @@ def index():
         "movement_in_out": [in_total, out_total],
     }
 
+    s3_configured = bool((current_app.config.get("S3_BUCKET_NAME") or "").strip())
+    s3_reports = list_reports_in_s3() if s3_configured else []
+
     return render_template(
         "reports/index.html",
         report_types=REPORT_TYPES,
@@ -361,6 +369,8 @@ def index():
         rows=rows,
         categories=categories,
         analytics_charts=analytics_charts,
+        s3_configured=s3_configured,
+        s3_reports=s3_reports,
         filters={"start_date": start_date, "end_date": end_date, "category": category},
     )
 
@@ -368,7 +378,7 @@ def index():
 @report_bp.route("/reports/export")
 @login_required
 def export_report():
-    """Download filtered report directly as CSV or PDF."""
+    """Download filtered report as CSV or PDF (and archive privately to Amazon S3 when configured)."""
     scope = request.args.get("scope", "stock").strip().lower()
     fmt = request.args.get("format", "csv").strip().lower()
     start_date = request.args.get("start_date", "").strip()
@@ -390,8 +400,27 @@ def export_report():
         payload = _build_pdf_bytes(rows, scope, g.current_user["name"])
         mimetype = "application/pdf"
 
+    if (current_app.config.get("S3_BUCKET_NAME") or "").strip():
+        try:
+            upload_bytes_to_s3(payload, f"reports/{filename}", mimetype)
+            current_app.logger.info("Archived report to S3: reports/%s", filename)
+        except Exception as exc:
+            current_app.logger.warning("S3 report archive skipped: %s", exc)
+
     return Response(
         payload,
         mimetype=mimetype,
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@report_bp.route("/reports/download")
+@login_required
+def download_s3_report():
+    """Generate a short-lived pre-signed URL for an S3-archived inventory report."""
+    s3_key = request.args.get("key", "")
+    if not s3_key.startswith("reports/"):
+        flash("Invalid S3 report key.", "danger")
+        return redirect(url_for("reports.index"))
+    url = generate_presigned_download_url(s3_key, expiration=300, download_name=s3_key.split("/")[-1])
+    return redirect(url)

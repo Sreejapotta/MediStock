@@ -159,6 +159,42 @@
   <div class="text-center text-muted py-4 small">No records match the selected report filters.</div>
   {% endif %}
 </div>
+
+{% if s3_configured %}
+<div class="medical-card p-3 mt-4">
+  <h6 class="fw-bold mb-3"><i class="bi bi-cloud-check text-primary me-2"></i>Archived Reports in Private Amazon S3 Bucket</h6>
+  {% if s3_reports %}
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Filename</th>
+          <th>Size</th>
+          <th>Last Modified</th>
+          <th class="text-end">Download</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in s3_reports %}
+        <tr>
+          <td class="fw-medium">{{ r.filename }}</td>
+          <td class="small text-muted">{{ (r.size_bytes / 1024)|round(1) }} KB</td>
+          <td class="small text-muted">{{ r.last_modified }}</td>
+          <td class="text-end">
+            <a href="{{ url_for('reports.download_s3_report', key=r.s3_key) }}" class="btn btn-outline-primary btn-sm">
+              <i class="bi bi-download me-1"></i>Pre-signed URL
+            </a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="text-muted small">Export any CSV or PDF above to archive it automatically to Amazon S3.</div>
+  {% endif %}
+</div>
+{% endif %}
 {% endblock %}
 
 {% block scripts %}

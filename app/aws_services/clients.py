@@ -12,6 +12,11 @@ def _get_session():
     return boto3.Session(region_name=region)
 
 
+def get_cognito_client():
+    """Return a Boto3 Cognito Identity Provider client."""
+    return _get_session().client("cognito-idp")
+
+
 def get_dynamodb_resource():
     """Return a Boto3 DynamoDB service resource (supports DynamoDB Local via endpoint_url)."""
     endpoint = current_app.config.get("DYNAMODB_ENDPOINT_URL")

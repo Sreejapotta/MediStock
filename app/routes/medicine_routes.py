@@ -15,7 +15,12 @@ from flask import (
 )
 
 from app.auth.decorators import login_required, manager_or_admin_required
-from app.aws_services.s3_service import allowed_file, delete_s3_object, upload_file_to_s3
+from app.aws_services.s3_service import (
+    allowed_file,
+    delete_s3_object,
+    generate_presigned_download_url,
+    upload_file_to_s3,
+)
 from app.database.activities_repo import get_movements_by_medicine, log_movement
 from app.database.medicines_repo import (
     create_medicine,
@@ -216,8 +221,10 @@ def add_medicine():
 
         data["created_by"] = g.current_user["user_id"]
         doc_file = request.files.get("medicine_document")
-        if doc_file and doc_file.filename and current_app.config.get("S3_BUCKET_NAME"):
-            if not allowed_file(doc_file.filename):
+        if doc_file and doc_file.filename:
+            if not current_app.config.get("S3_BUCKET_NAME"):
+                flash("Document upload skipped because S3_BUCKET_NAME is not configured.", "warning")
+            elif not allowed_file(doc_file.filename):
                 flash("Unsupported document file type.", "danger")
                 return render_template(
                     "medicines/add.html",
@@ -227,12 +234,14 @@ def add_medicine():
                     suppliers=suppliers,
                     form_data=request.form,
                 )
-            try:
-                uploaded = upload_file_to_s3(doc_file, folder="uploads/medicines")
-                data["document_s3_key"] = uploaded["s3_key"]
-                data["document_filename"] = uploaded["filename"]
-            except Exception as exc:
-                current_app.logger.warning("S3 upload skipped/failed: %s", exc)
+            else:
+                try:
+                    uploaded = upload_file_to_s3(doc_file, folder="uploads/medicines")
+                    data["document_s3_key"] = uploaded["s3_key"]
+                    data["document_filename"] = uploaded["filename"]
+                except Exception as exc:
+                    current_app.logger.warning("S3 upload failed: %s", exc)
+                    flash(f"Document upload to S3 failed: {exc}", "warning")
 
         try:
             created = create_medicine(data)
@@ -327,6 +336,31 @@ def edit_medicine(medicine_id: str):
                 facilities=FACILITIES,
                 suppliers=suppliers,
             )
+
+        doc_file = request.files.get("medicine_document")
+        if doc_file and doc_file.filename:
+            if not current_app.config.get("S3_BUCKET_NAME"):
+                flash("Document upload skipped because S3_BUCKET_NAME is not configured.", "warning")
+            elif not allowed_file(doc_file.filename):
+                flash("Unsupported document file type.", "danger")
+                return render_template(
+                    "medicines/edit.html",
+                    medicine=_enrich_medicine(medicine),
+                    categories=MEDICINE_CATEGORIES,
+                    units=UNITS,
+                    facilities=FACILITIES,
+                    suppliers=suppliers,
+                )
+            else:
+                try:
+                    uploaded = upload_file_to_s3(doc_file, folder="uploads/medicines")
+                    data["document_s3_key"] = uploaded["s3_key"]
+                    data["document_filename"] = uploaded["filename"]
+                    if medicine.get("document_s3_key"):
+                        delete_s3_object(medicine["document_s3_key"])
+                except Exception as exc:
+                    current_app.logger.warning("S3 replacement upload failed: %s", exc)
+                    flash(f"Document upload to S3 failed: {exc}", "warning")
 
         try:
             prev_qty = int(medicine.get("quantity", 0))
@@ -475,6 +509,26 @@ def remove_medicine(medicine_id: str):
     )
     flash(f"Medicine batch '{deleted.get('medicine_name')}' deleted.", "info")
     return redirect(url_for("medicines.list_medicines"))
+
+
+@medicine_bp.route("/medicines/<medicine_id>/document")
+@login_required
+def download_document(medicine_id: str):
+    """Generate a short-lived S3 pre-signed URL for a medicine's attached document."""
+    medicine = get_medicine_by_id(medicine_id)
+    if not medicine or not medicine.get("document_s3_key"):
+        flash("No document attached to this medicine batch.", "warning")
+        return redirect(url_for("medicines.batch_details", medicine_id=medicine_id))
+    if not current_app.config.get("S3_BUCKET_NAME"):
+        flash("S3_BUCKET_NAME is not configured.", "warning")
+        return redirect(url_for("medicines.batch_details", medicine_id=medicine_id))
+
+    url = generate_presigned_download_url(
+        medicine["document_s3_key"],
+        expiration=300,
+        download_name=medicine.get("document_filename") or "medicine-document",
+    )
+    return redirect(url)
 
 
 @medicine_bp.route("/api/medicines")

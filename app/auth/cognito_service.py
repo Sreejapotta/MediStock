@@ -17,6 +17,18 @@ class CognitoAuthError(Exception):
         self.code = code
 
 
+def is_cognito_active() -> bool:
+    """Return True when Amazon Cognito authentication should be used."""
+    backend = (current_app.config.get("AUTH_BACKEND") or "auto").lower()
+    if backend == "cognito":
+        return True
+    if backend == "local":
+        return False
+    pool_id = (current_app.config.get("COGNITO_USER_POOL_ID") or "").strip()
+    client_id = (current_app.config.get("COGNITO_APP_CLIENT_ID") or "").strip()
+    return bool(pool_id and client_id and "XXXXXXXXX" not in pool_id)
+
+
 def _require_cognito_config() -> str:
     """Ensure Cognito Pool ID and App Client ID are configured in .env before calling AWS."""
     pool_id = current_app.config.get("COGNITO_USER_POOL_ID", "")

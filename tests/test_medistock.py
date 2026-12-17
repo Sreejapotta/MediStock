@@ -464,3 +464,201 @@ def test_profile_update_and_password_change(client):
         follow_redirects=True,
     )
     assert b"Password updated successfully" in pw_resp.data
+
+
+def test_cognito_mode_login_and_jwt_verification(tmp_path):
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    import jwt
+
+    class CognitoTestConfig(Config):
+        TESTING = True
+        FLASK_ENV = "production"
+        SECRET_KEY = "cognito-test-secret"
+        AUTH_BACKEND = "cognito"
+        COGNITO_USER_POOL_ID = "ap-south-1_TestPool"
+        COGNITO_APP_CLIENT_ID = "testclientid123"
+        DB_BACKEND = "sqlite"
+        SQLITE_DB_PATH = str(tmp_path / "cog.db")
+        ENABLE_DEV_SEED = False
+        CSRF_ENABLED = False
+        ENABLE_CLOUDWATCH_LOGGING = False
+
+    cog_app = create_app(CognitoTestConfig)
+    c = cog_app.test_client()
+
+    health = c.get("/health").get_json()
+    assert health["auth_backend"] == "cognito"
+
+    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    public_key = private_key.public_key()
+    now = datetime.now(timezone.utc)
+    issuer = f"https://cognito-idp.{CognitoTestConfig.AWS_REGION}.amazonaws.com/{CognitoTestConfig.COGNITO_USER_POOL_ID}"
+    id_token = jwt.encode(
+        {
+            "sub": "cog-sub-1",
+            "email": "cogadmin@hospital.org",
+            "name": "Cognito Admin",
+            "cognito:groups": ["Admin"],
+            "aud": CognitoTestConfig.COGNITO_APP_CLIENT_ID,
+            "iss": issuer,
+            "token_use": "id",
+            "exp": int((now + timedelta(minutes=15)).timestamp()),
+        },
+        private_key,
+        algorithm="RS256",
+        headers={"kid": "kid-1"},
+    )
+    access_token = jwt.encode(
+        {
+            "sub": "cog-sub-1",
+            "client_id": CognitoTestConfig.COGNITO_APP_CLIENT_ID,
+            "iss": issuer,
+            "token_use": "access",
+            "exp": int((now + timedelta(minutes=15)).timestamp()),
+        },
+        private_key,
+        algorithm="RS256",
+        headers={"kid": "kid-1"},
+    )
+    fake_jwk = SimpleNamespace(get_signing_key_from_jwt=lambda _t: SimpleNamespace(key=public_key))
+
+    with patch("app.auth.token_verifier._get_jwk_client", return_value=fake_jwk), \
+         patch(
+             "app.routes.auth_routes.authenticate_user",
+             return_value={"IdToken": id_token, "AccessToken": access_token, "RefreshToken": "ref-1"},
+         ):
+        resp = c.post(
+            "/login",
+            data={"email": "cogadmin@hospital.org", "password": "Password123"},
+            follow_redirects=False,
+        )
+        assert resp.status_code == 302
+        assert "/dashboard" in resp.headers["Location"]
+
+        # Authenticated session can access Admin user management
+        users_page = c.get("/users")
+        assert users_page.status_code == 200
+        assert b"cogadmin@hospital.org" in users_page.data
+
+
+def test_s3_document_download_and_report_archive(tmp_path):
+    import io
+
+    class S3TestConfig(Config):
+        TESTING = True
+        FLASK_ENV = "development"
+        SECRET_KEY = "s3-test-secret"
+        DB_BACKEND = "sqlite"
+        SQLITE_DB_PATH = str(tmp_path / "s3.db")
+        ENABLE_DEV_SEED = False
+        CSRF_ENABLED = False
+        ENABLE_CLOUDWATCH_LOGGING = False
+        S3_BUCKET_NAME = "medistock-test-bucket"
+
+    s3_app = create_app(S3TestConfig)
+    with s3_app.app_context():
+        create_user(
+            name="Admin",
+            email="s3admin@test.local",
+            password_hash=generate_password_hash("AdminPass123"),
+            role="Admin",
+        )
+    c = s3_app.test_client()
+    _login(c, "s3admin@test.local", "AdminPass123")
+
+    with patch("app.routes.medicine_routes.upload_file_to_s3", return_value={"s3_key": "uploads/medicines/doc.pdf", "filename": "doc.pdf"}) as mock_up, \
+         patch("app.routes.medicine_routes.generate_presigned_download_url", return_value="https://s3.example.com/presigned-doc"), \
+         patch("app.routes.report_routes.upload_bytes_to_s3") as mock_rep_up, \
+         patch("app.routes.report_routes.list_reports_in_s3", return_value=[]):
+        add = c.post(
+            "/medicines/add",
+            data={
+                "medicine_name": "Cefixime",
+                "generic_name": "Cefixime",
+                "category": "Antibiotics",
+                "manufacturer": "Cipla",
+                "batch_number": "BATCH-S3-1",
+                "quantity": "40",
+                "unit": "Tablets",
+                "purchase_price": "12.5",
+                "supplier": "MedLine",
+                "manufacturing_date": (date.today() - timedelta(days=10)).isoformat(),
+                "expiry_date": (date.today() + timedelta(days=180)).isoformat(),
+                "min_stock_threshold": "10",
+                "storage_location": "Shelf A1",
+                "medicine_document": (io.BytesIO(b"%PDF-1.4 mock"), "certificate.pdf"),
+            },
+            content_type="multipart/form-data",
+            follow_redirects=False,
+        )
+        assert add.status_code == 302
+        mock_up.assert_called_once()
+        med_id = add.headers["Location"].rstrip("/").split("/")[-1]
+
+        dl = c.get(f"/medicines/{med_id}/document", follow_redirects=False)
+        assert dl.status_code == 302
+        assert dl.headers["Location"] == "https://s3.example.com/presigned-doc"
+
+        exp = c.get("/reports/export?scope=stock&format=csv")
+        assert exp.status_code == 200
+        mock_rep_up.assert_called_once()
+
+
+def test_lambda_monitor_schema_and_deduplication():
+    import json
+    from types import SimpleNamespace
+    from lambda_functions import stock_expiry_monitor as lam
+
+    sample_meds = [
+        {
+            "medicine_id": "m-low",
+            "medicine_name": "Paracetamol",
+            "batch_number": "B1",
+            "quantity": 5,
+            "min_stock_threshold": 20,
+            "expiry_date": (date.today() + timedelta(days=10)).isoformat(),
+        },
+        {
+            "medicine_id": "m-exp",
+            "medicine_name": "OldSyrup",
+            "batch_number": "B2",
+            "quantity": 0,
+            "min_stock_threshold": 10,
+            "expiry_date": (date.today() - timedelta(days=5)).isoformat(),
+        },
+    ]
+    recorded = []
+
+    class FakeTable:
+        def __init__(self, name):
+            self.name = name
+
+        def scan(self):
+            return {"Items": sample_meds if "Medicines" in self.name else recorded}
+
+        def put_item(self, Item):
+            recorded.append(Item)
+
+    sns_calls = []
+    fake_ddb = SimpleNamespace(Table=lambda name: FakeTable(name))
+    fake_sns = SimpleNamespace(publish=lambda **kw: sns_calls.append(kw) or {"MessageId": "1"})
+
+    with patch.object(lam, "SNS_TOPIC_ARN", "arn:aws:sns:ap-south-1:123456789012:MediStock-Alerts"), \
+         patch.object(lam, "_get_dynamodb", return_value=fake_ddb), \
+         patch.object(lam, "_get_sns", return_value=fake_sns):
+        res = lam.lambda_handler({}, None)
+        body = json.loads(res["body"])
+        assert res["statusCode"] == 200
+        assert body["low_stock_alerts"] == 2
+        assert body["expiry_alerts"] == 2
+        assert len(sns_calls) == 4
+        assert all(r["status"] == "UNREAD" and r["channel"] == "SNS" and "severity" in r for r in recorded)
+
+        # Second invocation same day must deduplicate
+        res2 = lam.lambda_handler({}, None)
+        body2 = json.loads(res2["body"])
+        assert body2["low_stock_alerts"] == 0
+        assert body2["expiry_alerts"] == 0
+

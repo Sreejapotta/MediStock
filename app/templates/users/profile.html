@@ -72,7 +72,9 @@
     <div class="medical-card p-3 small">
       <h6 class="fw-bold mb-2"><i class="bi bi-cloud-check text-primary me-2"></i>Active Environment Status</h6>
       <div><strong>Role:</strong> <span class="badge bg-primary">{{ user.role }}</span></div>
+      <div class="mt-1"><strong>Authentication:</strong> {{ 'Amazon Cognito User Pool' if cognito_active else 'Local Hashed-Password Auth' }}</div>
       <div class="mt-1"><strong>Database Backend:</strong> {{ db_backend }}</div>
+      <div class="mt-1"><strong>File Storage:</strong> {{ 'Amazon S3 Private Bucket' if s3_configured else 'S3 Not Configured' }}</div>
       <div class="mt-1"><strong>Alert Channel:</strong> {{ 'AWS SNS Live' if sns_configured else 'Local Notification Fallback' }}</div>
     </div>
   </div>

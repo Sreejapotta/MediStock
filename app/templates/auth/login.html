@@ -12,7 +12,12 @@
     <input id="loginEmail" type="email" name="email" value="{{ email|default('') }}" class="form-control" placeholder="name@hospital.org" required />
   </div>
   <div class="mb-3">
-    <label for="loginPassword" class="form-label fw-medium small">Password</label>
+    <div class="d-flex justify-content-between align-items-center">
+      <label for="loginPassword" class="form-label fw-medium small">Password</label>
+      {% if cognito_active %}
+      <a href="{{ url_for('auth.forgot_password') }}" class="small text-decoration-none">Forgot password?</a>
+      {% endif %}
+    </div>
     <div class="input-group">
       <input id="loginPassword" type="password" name="password" class="form-control" placeholder="Enter your password" required />
       <button type="button" class="btn btn-outline-secondary" data-toggle-password="loginPassword" aria-label="Toggle password visibility">

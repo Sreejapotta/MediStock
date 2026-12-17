@@ -36,7 +36,7 @@ def _scan_all(table) -> list[dict]:
 
 def _already_notified_today(notifications: list[dict], dedup_key: str) -> bool:
     return any(
-        n.get("dedup_key") == dedup_key and n.get("delivery_status") == "SENT"
+        n.get("dedup_key") == dedup_key and n.get("delivery_status") in ("SENT", "LOCAL_LOGGED")
         for n in notifications
     )
 
@@ -46,6 +46,7 @@ def _send_and_record(
     existing_notifications: list[dict],
     medicine: dict,
     alert_type: str,
+    severity: str,
     subject: str,
     message: str,
     today_str: str,
@@ -56,10 +57,12 @@ def _send_and_record(
         return False
 
     status = "FAILED"
+    channel = "LOCAL"
     if SNS_TOPIC_ARN:
         try:
             _get_sns().publish(TopicArn=SNS_TOPIC_ARN, Subject=subject[:100], Message=message)
             status = "SENT"
+            channel = "SNS"
         except (BotoCoreError, ClientError) as exc:
             logger.error("SNS publish failed for %s: %s", med_id, exc)
     else:
@@ -70,11 +73,17 @@ def _send_and_record(
         "entity_type": "NOTIFICATION",
         "medicine_id": med_id,
         "medicine_name": medicine.get("medicine_name", "Unknown"),
+        "batch_number": medicine.get("batch_number", "N/A"),
         "notification_type": alert_type,
+        "severity": severity,
         "dedup_key": dedup_key,
         "message": message.splitlines()[0][:240],
-        "notification_date": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "channel": channel,
         "delivery_status": status,
+        "status": "UNREAD",
+        "notification_date": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "acknowledged_by": "",
+        "acknowledged_at": "",
     }
     notif_table.put_item(Item=record)
     existing_notifications.append(record)
@@ -101,13 +110,27 @@ def lambda_handler(event, context):
         qty = int(med.get("quantity", 0))
         min_stock = int(med.get("min_stock_threshold", 0))
 
-        # 1. Low-stock check
-        if qty < min_stock:
+        # 1. Stock threshold check (out of stock & low stock)
+        if qty == 0:
+            sent = _send_and_record(
+                notif_table,
+                existing_notifications,
+                med,
+                "OUT_OF_STOCK",
+                "CRITICAL",
+                f"[MediStock CRITICAL] Out of Stock: {name}",
+                f"OUT OF STOCK: {name} (Batch {batch}) has 0 units remaining (minimum: {min_stock}).",
+                today_str,
+            )
+            if sent:
+                summary["low_stock_alerts"] += 1
+        elif qty <= min_stock:
             sent = _send_and_record(
                 notif_table,
                 existing_notifications,
                 med,
                 "LOW_STOCK",
+                "WARNING",
                 f"[MediStock Daily] Low Stock: {name}",
                 f"LOW STOCK ALERT: {name} (Batch {batch}) has {qty} units (minimum: {min_stock}).",
                 today_str,
@@ -129,6 +152,7 @@ def lambda_handler(event, context):
                 existing_notifications,
                 med,
                 "EXPIRED",
+                "CRITICAL",
                 f"[MediStock Daily] EXPIRED: {name}",
                 f"EXPIRED MEDICINE: {name} (Batch {batch}) expired on {exp_str}. Quarantine immediately.",
                 today_str,
@@ -141,6 +165,7 @@ def lambda_handler(event, context):
                 existing_notifications,
                 med,
                 "EXPIRING_30",
+                "WARNING",
                 f"[MediStock Daily] Expiring in {days_left}d: {name}",
                 f"EXPIRY WARNING: {name} (Batch {batch}) expires in {days_left} days ({exp_str}).",
                 today_str,
@@ -153,6 +178,7 @@ def lambda_handler(event, context):
                 existing_notifications,
                 med,
                 "EXPIRING_60",
+                "WARNING",
                 f"[MediStock Daily] Expiring in {days_left}d: {name}",
                 f"EXPIRY NOTICE: {name} (Batch {batch}) expires in {days_left} days ({exp_str}).",
                 today_str,

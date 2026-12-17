@@ -115,6 +115,73 @@ def create_user(
     return deserialize_item(item)
 
 
+def upsert_cognito_user(
+    user_id: str,
+    name: str,
+    email: str,
+    role: str = "Staff",
+    phone: str = "",
+    department: str = "Central Pharmacy",
+    status: str = "ACTIVE",
+) -> dict:
+    """Create or sync a Cognito-authenticated user profile without storing any password."""
+    resolved_role = role if role in VALID_ROLES else "Staff"
+    clean_email = email.strip().lower()
+    existing = get_user_by_id(user_id)
+    now = utc_now_iso()
+
+    item = {
+        "user_id": user_id,
+        "name": name.strip() or clean_email.split("@")[0],
+        "email": clean_email,
+        "role": existing.get("role", resolved_role) if existing else resolved_role,
+        "phone": existing.get("phone", phone.strip()) if existing else phone.strip(),
+        "department": existing.get("department", (department or "Central Pharmacy").strip())
+        if existing
+        else (department or "Central Pharmacy").strip(),
+        "status": existing.get("status", status) if existing else status,
+        "notify_email": existing.get("notify_email", True) if existing else True,
+        "notify_low_stock": existing.get("notify_low_stock", True) if existing else True,
+        "notify_expiry": existing.get("notify_expiry", True) if existing else True,
+        "registration_date": existing.get("registration_date", now) if existing else now,
+        "updated_date": now,
+    }
+
+    if not is_dynamodb_active():
+        with get_sqlite_conn() as conn:
+            if existing:
+                conn.execute(
+                    "UPDATE users SET name = ?, email = ?, role = ?, status = ?, updated_date = ? WHERE user_id = ?",
+                    (item["name"], item["email"], item["role"], item["status"], now, user_id),
+                )
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO users (
+                        user_id, name, email, password_hash, role, phone, department,
+                        status, notify_email, notify_low_stock, notify_expiry,
+                        registration_date, updated_date
+                    ) VALUES (?, ?, ?, '', ?, ?, ?, ?, 1, 1, 1, ?, ?)
+                    """,
+                    (
+                        item["user_id"],
+                        item["name"],
+                        item["email"],
+                        item["role"],
+                        item["phone"],
+                        item["department"],
+                        item["status"],
+                        now,
+                        now,
+                    ),
+                )
+        return item
+
+    table = get_table("DYNAMODB_USERS_TABLE")
+    table.put_item(Item=item)
+    return deserialize_item(item)
+
+
 def list_all_users() -> list[dict]:
     """Return all user profiles sorted by newest registration first."""
     if not is_dynamodb_active():

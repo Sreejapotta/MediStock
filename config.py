@@ -25,6 +25,13 @@ class Config:
     # CSRF Protection
     CSRF_ENABLED = os.environ.get("CSRF_ENABLED", "True").lower() == "true"
 
+    # Authentication Backend: "auto" | "local" | "cognito"
+    # In "auto" mode, Amazon Cognito is used whenever COGNITO_USER_POOL_ID and COGNITO_APP_CLIENT_ID are configured.
+    AUTH_BACKEND = os.environ.get("AUTH_BACKEND", "auto").lower()
+    COGNITO_USER_POOL_ID = os.environ.get("COGNITO_USER_POOL_ID", "")
+    COGNITO_APP_CLIENT_ID = os.environ.get("COGNITO_APP_CLIENT_ID", "")
+    COGNITO_APP_CLIENT_SECRET = os.environ.get("COGNITO_APP_CLIENT_SECRET", "")
+
     # Database Backend: "auto" | "sqlite" | "dynamodb"
     # In "auto" mode, DynamoDB is used when USE_AWS_DYNAMODB=true or DYNAMODB_ENDPOINT_URL is set;
     # otherwise SQLite local fallback is used so the app works without AWS credentials.
@@ -83,3 +90,18 @@ class Config:
     def is_sns_configured(cls) -> bool:
         arn = (cls.SNS_TOPIC_ARN or "").strip()
         return bool(arn and "123456789012" not in arn and arn.startswith("arn:aws:sns:"))
+
+    @classmethod
+    def is_cognito_active(cls) -> bool:
+        if cls.AUTH_BACKEND == "cognito":
+            return True
+        if cls.AUTH_BACKEND == "local":
+            return False
+        pool = (cls.COGNITO_USER_POOL_ID or "").strip()
+        client = (cls.COGNITO_APP_CLIENT_ID or "").strip()
+        return bool(pool and client and "XXXXXXXXX" not in pool)
+
+    @classmethod
+    def is_s3_configured(cls) -> bool:
+        bucket = (cls.S3_BUCKET_NAME or "").strip()
+        return bool(bucket and "yourname" not in bucket)
