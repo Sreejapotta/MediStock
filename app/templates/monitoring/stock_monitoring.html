@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Stock Monitoring | MediStock{% endblock %}
+{% block page_title %}Automated Stock Monitoring{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="kpi-card">
+      <div class="small text-muted">Healthy Stock Items</div>
+      <div class="fs-2 fw-bold text-success">{{ healthy_count }}</div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="kpi-card">
+      <div class="small text-muted">Below Minimum Threshold</div>
+      <div class="fs-2 fw-bold text-danger">{{ low_count }}</div>
+    </div>
+  </div>
+  <div class="col-md-4 d-flex align-items-center">
+    <form method="POST" action="{{ url_for('monitoring.trigger_stock_check') }}" class="w-100">
+      <button type="submit" class="btn btn-primary w-100 py-3 fw-semibold">
+        <i class="bi bi-broadcast me-2"></i>Run Stock Scan &amp; Send SNS Alerts
+      </button>
+    </form>
+  </div>
+</div>
+
+<div class="medical-card p-3">
+  <h6 class="fw-bold mb-3">Real-Time Stock Threshold Coverage</h6>
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Medicine</th>
+          <th>Batch</th>
+          <th>Current Qty</th>
+          <th>Min Threshold</th>
+          <th style="width: 220px;">Threshold Coverage</th>
+          <th>Status</th>
+          <th>Quick Restock</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for med in medicines %}
+        <tr>
+          <td class="fw-semibold">{{ med.medicine_name }}</td>
+          <td><code>{{ med.batch_number }}</code></td>
+          <td class="fw-bold">{{ med.quantity }}</td>
+          <td>{{ med.min_stock_threshold }}</td>
+          <td>
+            <div class="progress" style="height: 10px;">
+              <div class="progress-bar bg-{{ med.stock_status.badge }}" style="width: {{ med.coverage_pct }}%;"></div>
+            </div>
+          </td>
+          <td><span class="badge bg-{{ med.stock_status.badge }}">{{ med.stock_status.label }}</span></td>
+          <td>
+            <form method="POST" action="{{ url_for('medicines.adjust_quantity', medicine_id=med.medicine_id) }}" class="d-inline-flex gap-1">
+              <input type="hidden" name="next" value="{{ url_for('monitoring.stock_monitoring') }}" />
+              <input type="hidden" name="action" value="restock" />
+              <input type="number" name="delta" value="25" min="1" class="form-control form-control-sm" style="width: 70px;" />
+              <button type="submit" class="btn btn-success btn-sm">Restock</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

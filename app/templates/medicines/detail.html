@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+{% block title %}{{ medicine.medicine_name }} | Batch Details{% endblock %}
+{% block page_title %}Medicine Batch Details{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-lg-8">
+    <div class="medical-card p-4 h-100">
+      <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+        <div>
+          <span class="badge bg-primary-subtle text-primary mb-1">{{ medicine.category }}</span>
+          <h4 class="fw-bold mb-1">{{ medicine.medicine_name }}</h4>
+          <div class="text-muted small">Generic: <strong>{{ medicine.generic_name }}</strong> &bull; Batch: <code>{{ medicine.batch_number }}</code></div>
+        </div>
+        <div class="d-flex gap-2">
+          <span class="badge bg-{{ medicine.stock_status.badge }} fs-6">{{ medicine.stock_status.label }}</span>
+          <span class="badge bg-{{ medicine.expiry_status.badge }} fs-6">{{ medicine.expiry_status.label }}</span>
+        </div>
+      </div>
+
+      {% if not medicine.expiry_status.dispensable %}
+      <div class="alert alert-danger small py-2">
+        <i class="bi bi-shield-exclamation me-1"></i>
+        <strong>Quarantine Notice:</strong> This batch is expired and blocked from outgoing stock or dispensing.
+      </div>
+      {% endif %}
+
+      <div class="row g-3 small">
+        <div class="col-sm-6 col-md-4">
+          <div class="text-muted">Medicine ID</div>
+          <div class="fw-semibold"><code>{{ medicine.medicine_id }}</code></div>
+        </div>
+        <div class="col-sm-6 col-md-4">
+          <div class="text-muted">Current Quantity</div>
+          <div class="fw-bold fs-5 text-primary">{{ medicine.quantity }} {{ medicine.unit }}</div>
+        </div>
+        <div class="col-sm-6 col-md-4">
+          <div class="text-muted">Minimum Stock Level</div>
+          <div class="fw-semibold">{{ medicine.min_stock_threshold }} {{ medicine.unit }}</div>
+        </div>
+        <div class="col-sm-6 col-md-4">
+          <div class="text-muted">Purchase Price / Value</div>
+          <div class="fw-semibold">&#8377;{{ "%.2f"|format(medicine.purchase_price) }} (Total: &#8377;{{ "%.2f"|format(medicine.quantity * medicine.purchase_price) }})</div>
+        </div>
+        <div class="col-sm-6 col-md-4">
+          <div class="text-muted">Manufacturer</div>
+          <div class="fw-semibold">{{ medicine.manufacturer }}</div>
+        </div>
+        <div class="col-sm-6 col-md-4">
+          <div class="text-muted">Storage Location</div>
+          <div class="fw-semibold">{{ medicine.storage_location }} ({{ medicine.facility }})</div>
+        </div>
+        <div class="col-sm-6 col-md-4">
+          <div class="text-muted">Manufacturing Date</div>
+          <div class="fw-semibold">{{ medicine.manufacturing_date }}</div>
+        </div>
+        <div class="col-sm-6 col-md-4">
+          <div class="text-muted">Expiry Date</div>
+          <div class="fw-semibold">{{ medicine.expiry_date }}</div>
+        </div>
+        <div class="col-sm-6 col-md-4">
+          <div class="text-muted">Supplier</div>
+          <div class="fw-semibold">
+            {% if supplier %}
+              <a href="{{ url_for('suppliers.view_supplier', supplier_id=supplier.supplier_id) }}" class="text-decoration-none">{{ supplier.supplier_name }}</a>
+            {% else %}
+              {{ medicine.supplier }}
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-4 d-flex flex-wrap gap-2">
+        <a href="{{ url_for('medicines.list_medicines') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>Back to Inventory</a>
+        {% if current_user and current_user.role in ('Admin', 'Inventory Manager') %}
+        <a href="{{ url_for('medicines.edit_medicine', medicine_id=medicine.medicine_id) }}" class="btn btn-primary btn-sm"><i class="bi bi-pencil me-1"></i>Edit Batch</a>
+        <form method="POST" action="{{ url_for('medicines.remove_medicine', medicine_id=medicine.medicine_id) }}" class="d-inline" data-confirm="Permanently delete batch {{ medicine.batch_number }}?">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-trash me-1"></i>Delete Batch</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick Stock Movement Card -->
+  <div class="col-lg-4">
+    <div class="medical-card p-4 h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-arrow-left-right text-teal me-2"></i>Quick Stock Update</h6>
+      <form method="POST" action="{{ url_for('medicines.adjust_quantity', medicine_id=medicine.medicine_id) }}" data-loading="Updating stock...">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <input type="hidden" name="next" value="{{ url_for('medicines.batch_details', medicine_id=medicine.medicine_id) }}" />
+        <div class="mb-2">
+          <label class="form-label small fw-medium">Movement Type</label>
+          <select name="action" class="form-select form-select-sm">
+            <option value="in">Incoming Stock (Restock +)</option>
+            <option value="out" {% if not medicine.expiry_status.dispensable %}disabled{% endif %}>Outgoing Stock (Dispense -)</option>
+          </select>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-medium">Quantity ({{ medicine.unit }})</label>
+          <input type="number" name="delta" min="1" class="form-control form-control-sm" placeholder="Enter quantity" required />
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-medium">Reference / Invoice #</label>
+          <input type="text" name="reference_no" class="form-control form-control-sm" placeholder="Optional PO / Rx #" />
+        </div>
+        <div class="mb-3">
+          <label class="form-label small fw-medium">Notes</label>
+          <input type="text" name="notes" class="form-control form-control-sm" placeholder="Reason for update" />
+        </div>
+        <button type="submit" class="btn btn-teal btn-sm w-100 fw-semibold">Update Stock Level</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Batch Stock Movement History -->
+<div class="medical-card p-3 mb-4">
+  <h6 class="fw-bold mb-3"><i class="bi bi-clock-history text-primary me-2"></i>Batch Stock Movement History</h6>
+  {% if movements %}
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Date (UTC)</th>
+          <th>Type</th>
+          <th>Previous</th>
+          <th>Updated</th>
+          <th>Change</th>
+          <th>Reference</th>
+          <th>User</th>
+          <th>Notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for mv in movements %}
+        <tr>
+          <td class="small text-muted">{{ mv.movement_date[:19].replace('T', ' ') }}</td>
+          <td><span class="badge bg-primary-subtle text-primary">{{ mv.movement_type }}</span></td>
+          <td>{{ mv.previous_quantity }}</td>
+          <td class="fw-bold">{{ mv.updated_quantity }}</td>
+          <td>{{ mv.quantity_change }}</td>
+          <td class="small">{{ mv.reference_no or '-' }}</td>
+          <td class="small">{{ mv.user_name or 'System' }}</td>
+          <td class="small text-muted">{{ mv.notes }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="text-center text-muted py-3 small">No movements logged for this batch yet.</div>
+  {% endif %}
+</div>
+{% endblock %}

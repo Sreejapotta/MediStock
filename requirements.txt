@@ -1,0 +1,9 @@
+Flask>=3.1.0
+boto3>=1.35.0
+botocore>=1.35.0
+PyJWT[crypto]>=2.9.0
+python-dotenv>=1.0.1
+fpdf2>=2.8.1
+waitress>=3.0.0
+gunicorn>=23.0.0; sys_platform != 'win32'
+pytest>=8.3.0

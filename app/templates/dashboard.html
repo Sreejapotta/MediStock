@@ -1,0 +1,206 @@
+{% extends "base.html" %}
+{% block title %}Dashboard | MediStock{% endblock %}
+{% block page_title %}Medical Inventory Dashboard{% endblock %}
+
+{% block content %}
+<!-- KPI Summary Row -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card h-100 d-flex justify-content-between align-items-center">
+      <div>
+        <div class="text-muted small fw-medium">Total Medicine Batches</div>
+        <div class="fs-2 fw-bold text-primary">{{ total_medicines }}</div>
+        <div class="small text-muted">{{ total_suppliers }} active supplier(s)</div>
+      </div>
+      <div class="kpi-icon bg-primary-subtle text-primary"><i class="bi bi-capsule"></i></div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card h-100 d-flex justify-content-between align-items-center">
+      <div>
+        <div class="text-muted small fw-medium">Available Stock Units</div>
+        <div class="fs-2 fw-bold text-teal">{{ total_quantity }}</div>
+        <div class="small text-muted">Value: &#8377;{{ "%.2f"|format(total_inventory_value) }} (excl. expired)</div>
+      </div>
+      <div class="kpi-icon bg-teal-subtle"><i class="bi bi-boxes"></i></div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card h-100 d-flex justify-content-between align-items-center">
+      <div>
+        <div class="text-muted small fw-medium">Low / Out of Stock</div>
+        <div class="fs-2 fw-bold text-warning">{{ low_stock_count }}</div>
+        <a href="{{ url_for('monitoring.notifications_centre') }}" class="small text-decoration-none">View alerts ({{ unread_alerts_count }} unread) &rarr;</a>
+      </div>
+      <div class="kpi-icon bg-warning-subtle text-warning"><i class="bi bi-exclamation-triangle-fill"></i></div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card h-100 d-flex justify-content-between align-items-center">
+      <div>
+        <div class="text-muted small fw-medium">Expired / Nearing Expiry</div>
+        <div class="fs-2 fw-bold text-danger">{{ expired_count }} <span class="fs-6 fw-normal text-muted">/ {{ nearing_expiry_count }} soon</span></div>
+        <a href="{{ url_for('monitoring.expiry_tracking') }}" class="small text-decoration-none">Expiry tracker &rarr;</a>
+      </div>
+      <div class="kpi-icon bg-danger-subtle text-danger"><i class="bi bi-calendar-x-fill"></i></div>
+    </div>
+  </div>
+</div>
+
+<!-- Charts Row -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-5">
+    <div class="medical-card p-3 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h6 class="fw-bold mb-0"><i class="bi bi-bar-chart-fill text-primary me-2"></i>Available Stock by Category</h6>
+        {% if current_user and current_user.role in ('Admin', 'Inventory Manager') %}
+        <a href="{{ url_for('medicines.add_medicine') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus"></i> Add Batch</a>
+        {% endif %}
+      </div>
+      <div style="height: 250px;">
+        <canvas id="categoryStockChart"></canvas>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6 col-lg-3">
+    <div class="medical-card p-3 h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-pie-chart text-teal me-2"></i>Stock Health</h6>
+      <div style="height: 250px;">
+        <canvas id="stockStatusChart"></canvas>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6 col-lg-4">
+    <div class="medical-card p-3 h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-pie-chart-fill text-danger me-2"></i>Expiry Health Breakdown</h6>
+      <div style="height: 250px;">
+        <canvas id="expiryStatusChart"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Alerts & Movements Row -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-6">
+    <div class="medical-card p-3 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h6 class="fw-bold mb-0 text-warning-emphasis"><i class="bi bi-bell-fill text-warning me-2"></i>Low-Stock &amp; Critical Alerts</h6>
+        <a href="{{ url_for('monitoring.notifications_centre') }}" class="btn btn-outline-warning btn-sm">Notification Centre</a>
+      </div>
+      {% if low_stock_medicines %}
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Medicine</th>
+              <th>Batch</th>
+              <th>Qty / Min</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for med in low_stock_medicines %}
+            <tr>
+              <td><a href="{{ url_for('medicines.batch_details', medicine_id=med.medicine_id) }}" class="fw-semibold text-decoration-none">{{ med.medicine_name }}</a></td>
+              <td><code>{{ med.batch_number }}</code></td>
+              <td><span class="fw-bold text-danger">{{ med.quantity }}</span> / {{ med.min_stock_threshold }}</td>
+              <td><span class="badge bg-{{ med.stock_status.badge }}">{{ med.stock_status.label }}</span></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="text-center text-muted py-4 small">All medicine batches are above minimum stock levels.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="medical-card p-3 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h6 class="fw-bold mb-0"><i class="bi bi-clock-history text-primary me-2"></i>Recent Stock Movements</h6>
+        <a href="{{ url_for('monitoring.stock_management') }}" class="btn btn-outline-primary btn-sm">Manage Stock</a>
+      </div>
+      {% if recent_activities %}
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Type</th>
+              <th>Medicine</th>
+              <th>Qty Change</th>
+              <th>By</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for act in recent_activities %}
+            <tr>
+              <td>
+                <span class="badge {% if act.movement_type == 'IN' %}bg-success{% elif act.movement_type == 'OUT' %}bg-primary{% elif act.movement_type == 'DELETE' %}bg-danger{% else %}bg-secondary{% endif %}">
+                  {{ act.movement_type }}
+                </span>
+              </td>
+              <td class="fw-medium">{{ act.medicine_name }}</td>
+              <td>{{ act.previous_quantity }} &rarr; <strong>{{ act.updated_quantity }}</strong></td>
+              <td class="small text-muted">{{ act.user_name or 'System' }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="text-center text-muted py-4 small">No stock movements recorded yet.</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Expired / Nearing Expiry Quick List -->
+<div class="medical-card p-3">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h6 class="fw-bold mb-0 text-danger"><i class="bi bi-exclamation-octagon-fill me-2"></i>Expired &amp; Nearing Expiry Batches</h6>
+    <a href="{{ url_for('monitoring.expiry_tracking') }}" class="btn btn-outline-danger btn-sm">Full Expiry Report</a>
+  </div>
+  {% if expired_medicines or nearing_expiry_medicines %}
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Medicine</th>
+          <th>Batch</th>
+          <th>Location</th>
+          <th>Quantity</th>
+          <th>Expiry Date</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for med in expired_medicines + nearing_expiry_medicines %}
+        <tr>
+          <td><a href="{{ url_for('medicines.batch_details', medicine_id=med.medicine_id) }}" class="fw-semibold text-decoration-none">{{ med.medicine_name }}</a></td>
+          <td><code>{{ med.batch_number }}</code></td>
+          <td class="small text-muted">{{ med.storage_location }}</td>
+          <td>{{ med.quantity }} {{ med.unit }}</td>
+          <td>{{ med.expiry_date }}</td>
+          <td><span class="badge bg-{{ med.expiry_status.badge }}">{{ med.expiry_status.label }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="text-center text-muted py-3 small">No expired or near-expiry batches detected.</div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const dashboardChartData = {{ chart_data|tojson }};
+  document.addEventListener("DOMContentLoaded", () => {
+    renderDashboardCharts(dashboardChartData);
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}User Management | MediStock{% endblock %}
+{% block page_title %}User &amp; Role Management (Admin){% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-lg-4">
+    <div class="medical-card p-4">
+      <h6 class="fw-bold mb-3"><i class="bi bi-person-plus text-primary me-2"></i>Create User Account</h6>
+      <form method="POST" action="{{ url_for('users.create_managed_user') }}" data-loading="Creating user...">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">Full Name</label>
+          <input type="text" name="name" class="form-control form-control-sm" required />
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">Email</label>
+          <input type="email" name="email" class="form-control form-control-sm" required />
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">Role</label>
+          <select name="role" class="form-select form-select-sm">
+            {% for r in valid_roles %}
+            <option value="{{ r }}">{{ r }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">Department</label>
+          <input type="text" name="department" value="Central Pharmacy" class="form-control form-control-sm" />
+        </div>
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Initial Password</label>
+          <input type="password" name="password" minlength="8" class="form-control form-control-sm" required />
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm w-100">Create Account</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="medical-card p-3">
+      <h6 class="fw-bold mb-3"><i class="bi bi-people text-teal me-2"></i>Registered Users ({{ users|length }})</h6>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead>
+            <tr>
+              <th>User</th>
+              <th>Department</th>
+              <th>Role</th>
+              <th>Status</th>
+              <th class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for u in users %}
+            <tr>
+              <td>
+                <div class="fw-semibold">{{ u.name }}</div>
+                <div class="small text-muted">{{ u.email }}</div>
+              </td>
+              <td class="small">{{ u.department }}</td>
+              <td>
+                <form method="POST" action="{{ url_for('users.change_role', user_id=u.user_id) }}" class="d-flex gap-1">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                  <select name="role" class="form-select form-select-sm" style="width: auto;">
+                    {% for r in valid_roles %}
+                    <option value="{{ r }}" {% if u.role == r %}selected{% endif %}>{{ r }}</option>
+                    {% endfor %}
+                  </select>
+                  <button type="submit" class="btn btn-outline-primary btn-sm">Set</button>
+                </form>
+              </td>
+              <td>
+                <span class="badge {% if u.status == 'ACTIVE' %}bg-success{% else %}bg-secondary{% endif %}">{{ u.status }}</span>
+              </td>
+              <td class="text-end">
+                <form method="POST" action="{{ url_for('users.toggle_status', user_id=u.user_id) }}" class="d-inline">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                  <input type="hidden" name="status" value="{{ 'INACTIVE' if u.status == 'ACTIVE' else 'ACTIVE' }}" />
+                  <button type="submit" class="btn btn-outline-{{ 'warning' if u.status == 'ACTIVE' else 'success' }} btn-sm">
+                    {{ 'Deactivate' if u.status == 'ACTIVE' else 'Activate' }}
+                  </button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SNS Topic Subscription Card -->
+<div class="medical-card p-3">
+  <h6 class="fw-bold mb-2"><i class="bi bi-broadcast text-primary me-2"></i>AWS SNS Alert Subscribers</h6>
+  {% if sns_configured %}
+  <form method="POST" action="{{ url_for('users.subscribe_sns') }}" class="d-flex gap-2 mb-3" style="max-width: 480px;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+    <input type="email" name="email" class="form-control form-control-sm" placeholder="pharmacist@hospital.org" required />
+    <button type="submit" class="btn btn-teal btn-sm">Subscribe Email</button>
+  </form>
+  {% if subscriptions %}
+  <div class="small">
+    {% for s in subscriptions %}
+    <span class="badge bg-light text-dark border me-1">{{ s.protocol }}: {{ s.endpoint }} ({{ s.status }})</span>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% else %}
+  <div class="small text-muted">AWS SNS Topic ARN is not configured in <code>.env</code>; alerts are recorded in local fallback mode.</div>
+  {% endif %}
+</div>
+{% endblock %}

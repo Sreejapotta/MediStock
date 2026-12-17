@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+{% block title %}Reports & Analytics | MediStock{% endblock %}
+{% block page_title %}Inventory Reports &amp; Analytics{% endblock %}
+
+{% block content %}
+<!-- Filter & Export Bar -->
+<div class="medical-card p-3 mb-4">
+  <form method="GET" action="{{ url_for('reports.index') }}" class="row g-2 align-items-end">
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold">Report Type</label>
+      <select name="scope" class="form-select form-select-sm">
+        {% for key, label in report_types.items() %}
+        <option value="{{ key }}" {% if scope == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold">Start Date</label>
+      <input type="date" name="start_date" value="{{ filters.start_date }}" class="form-control form-control-sm" />
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold">End Date</label>
+      <input type="date" name="end_date" value="{{ filters.end_date }}" class="form-control form-control-sm" />
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold">Category</label>
+      <select name="category" class="form-select form-select-sm">
+        <option value="">All Categories</option>
+        {% for cat in categories %}
+        <option value="{{ cat }}" {% if filters.category == cat %}selected{% endif %}>{{ cat }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-3 d-flex gap-2">
+      <button type="submit" class="btn btn-primary btn-sm flex-grow-1"><i class="bi bi-funnel me-1"></i>Generate</button>
+      <a href="{{ url_for('reports.export_report', scope=scope, format='csv', start_date=filters.start_date, end_date=filters.end_date, category=filters.category) }}" class="btn btn-teal btn-sm">
+        <i class="bi bi-filetype-csv me-1"></i>CSV
+      </a>
+      <a href="{{ url_for('reports.export_report', scope=scope, format='pdf', start_date=filters.start_date, end_date=filters.end_date, category=filters.category) }}" class="btn btn-outline-danger btn-sm">
+        <i class="bi bi-filetype-pdf me-1"></i>PDF
+      </a>
+    </div>
+  </form>
+</div>
+
+<!-- Analytics Charts -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-7">
+    <div class="medical-card p-3 h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-bar-chart text-teal me-2"></i>Inventory Valuation by Category</h6>
+      <div style="height: 230px;"><canvas id="reportCategoryValueChart"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="medical-card p-3 h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-pie-chart text-primary me-2"></i>Stock Movement Volume (IN vs OUT)</h6>
+      <div style="height: 230px;"><canvas id="reportMovementChart"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<!-- Live Report Preview Table -->
+<div class="medical-card p-3">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h6 class="fw-bold mb-0">{{ report_types[scope] }} ({{ rows|length }} record(s))</h6>
+  </div>
+
+  {% if rows %}
+  <div class="table-responsive">
+    {% if scope == 'movements' %}
+    <table class="table table-sm align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Type</th>
+          <th>Medicine</th>
+          <th>Batch</th>
+          <th>Prev &rarr; Updated</th>
+          <th>User</th>
+          <th>Notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td class="small text-muted">{{ r.movement_date[:19].replace('T', ' ') }}</td>
+          <td><span class="badge bg-primary-subtle text-primary">{{ r.movement_type }}</span></td>
+          <td class="fw-semibold">{{ r.medicine_name }}</td>
+          <td><code>{{ r.batch_number }}</code></td>
+          <td>{{ r.previous_quantity }} &rarr; <strong>{{ r.updated_quantity }}</strong></td>
+          <td class="small">{{ r.user_name }}</td>
+          <td class="small text-muted">{{ r.notes }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% elif scope == 'suppliers' %}
+    <table class="table table-sm align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Supplier</th>
+          <th>Contact</th>
+          <th>Phone</th>
+          <th>Email</th>
+          <th>Batches</th>
+          <th>Total Units</th>
+          <th>Stock Value</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td class="fw-semibold">{{ r.supplier_name }}</td>
+          <td>{{ r.contact_person }}</td>
+          <td class="small">{{ r.phone }}</td>
+          <td class="small">{{ r.email }}</td>
+          <td><span class="badge bg-primary-subtle text-primary">{{ r.batch_count }}</span></td>
+          <td>{{ r.total_units }}</td>
+          <td>&#8377;{{ "%.2f"|format(r.total_value) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <table class="table table-sm align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Medicine</th>
+          <th>Category</th>
+          <th>Batch</th>
+          <th>Qty / Min</th>
+          <th>Value</th>
+          <th>Supplier</th>
+          <th>Expiry</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for m in rows %}
+        <tr>
+          <td class="fw-semibold">{{ m.medicine_name }}</td>
+          <td>{{ m.category }}</td>
+          <td><code>{{ m.batch_number }}</code></td>
+          <td>{{ m.quantity }} / {{ m.min_stock_threshold }} {{ m.unit }}</td>
+          <td>&#8377;{{ "%.2f"|format(m.total_value) }}</td>
+          <td class="small">{{ m.supplier }}</td>
+          <td class="small">{{ m.expiry_date }}</td>
+          <td>
+            <span class="badge bg-{{ m.stock_status.badge }}">{{ m.stock_status.label }}</span>
+            <span class="badge bg-{{ m.expiry_status.badge }}">{{ m.expiry_status.label }}</span>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+  </div>
+  {% else %}
+  <div class="text-center text-muted py-4 small">No records match the selected report filters.</div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const analyticsData = {{ analytics_charts|tojson }};
+  document.addEventListener("DOMContentLoaded", () => {
+    renderReportsCharts(analyticsData);
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MediStock | Cloud-Based Medical Inventory &amp; Automated Stock Monitoring</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet" />
+</head>
+<body class="bg-white">
+  <nav class="navbar navbar-expand-lg bg-white border-bottom sticky-top">
+    <div class="container">
+      <a class="navbar-brand d-flex align-items-center gap-2 fw-bold text-primary" href="{{ url_for('main.home') }}">
+        <span class="brand-icon" style="width: 36px; height: 36px; font-size: 1.1rem;"><i class="bi bi-heart-pulse-fill"></i></span>
+        <span>MediStock</span>
+      </a>
+      <div class="d-flex gap-2">
+        {% if is_authenticated %}
+          <a href="{{ url_for('dashboard.index') }}" class="btn btn-primary btn-sm px-3">Open Dashboard</a>
+          <a href="{{ url_for('auth.logout') }}" class="btn btn-outline-secondary btn-sm px-3">Logout</a>
+        {% else %}
+          <a href="{{ url_for('auth.login') }}" class="btn btn-outline-primary btn-sm px-3">Sign In</a>
+          <a href="{{ url_for('auth.register') }}" class="btn btn-teal btn-sm px-3">Register Staff</a>
+        {% endif %}
+      </div>
+    </div>
+  </nav>
+
+  <section class="hero-section">
+    <div class="container">
+      <div class="row align-items-center g-4">
+        <div class="col-lg-7">
+          <span class="badge bg-light text-primary mb-3 px-3 py-2 fw-semibold">
+            <i class="bi bi-shield-check me-1"></i> Hospitals &bull; Pharmacies &bull; Medical Stores
+          </span>
+          <h1 class="display-5 fw-bold mb-3">MediStock Cloud Medical Inventory &amp; Automated Stock Monitoring</h1>
+          <p class="lead opacity-90 mb-4">
+            Real-time batch-level medicine inventory, automated low-stock and expiry alerts, supplier linkage,
+            role-based access control, and AWS DynamoDB + SNS integration.
+          </p>
+          <div class="d-flex flex-wrap gap-3">
+            {% if is_authenticated %}
+              <a href="{{ url_for('dashboard.index') }}" class="btn btn-light btn-lg text-primary fw-semibold px-4">
+                Go to Dashboard <i class="bi bi-arrow-right ms-1"></i>
+              </a>
+            {% else %}
+              <a href="{{ url_for('auth.login') }}" class="btn btn-light btn-lg text-primary fw-semibold px-4">
+                <i class="bi bi-box-arrow-in-right me-1"></i> Sign In
+              </a>
+              <a href="{{ url_for('auth.register') }}" class="btn btn-outline-light btn-lg px-4">
+                Create Account
+              </a>
+            {% endif %}
+          </div>
+        </div>
+        <div class="col-lg-5">
+          <div class="bg-white text-dark rounded-4 p-4 shadow-lg border">
+            <h5 class="fw-bold text-primary mb-3"><i class="bi bi-diagram-3 me-2 text-teal"></i>Platform Capabilities</h5>
+            <ul class="list-unstyled mb-0 small d-grid gap-2">
+              <li><i class="bi bi-check-circle-fill text-teal me-2"></i><strong>Batch &amp; Expiry Guardrails:</strong> Blocks expired stock from dispensing</li>
+              <li><i class="bi bi-check-circle-fill text-teal me-2"></i><strong>Automated Alert Engine:</strong> Deduplicated low-stock &amp; 30-day expiry alerts</li>
+              <li><i class="bi bi-check-circle-fill text-teal me-2"></i><strong>AWS Cloud Architecture:</strong> EC2, DynamoDB, IAM least-privilege &amp; SNS</li>
+              <li><i class="bi bi-check-circle-fill text-teal me-2"></i><strong>Local Fallback Mode:</strong> Runs seamlessly with SQLite when offline</li>
+              <li><i class="bi bi-check-circle-fill text-teal me-2"></i><strong>Role-Based Security:</strong> Admin, Inventory Manager &amp; Staff permissions</li>
+              <li><i class="bi bi-check-circle-fill text-teal me-2"></i><strong>Analytics &amp; Exports:</strong> Chart.js dashboards + CSV &amp; PDF reports</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="py-5 bg-white">
+    <div class="container">
+      <div class="text-center mb-4">
+        <h3 class="fw-bold text-primary-emphasis">Built for Clinical Reliability</h3>
+        <p class="text-muted small">Every stock movement, supplier batch, and expiry threshold is tracked and audited.</p>
+      </div>
+      <div class="row g-4">
+        <div class="col-md-4">
+          <div class="medical-card p-4 h-100">
+            <div class="kpi-icon bg-primary-subtle text-primary mb-3"><i class="bi bi-exclamation-diamond"></i></div>
+            <h5 class="fw-bold">Automated Stock Monitoring</h5>
+            <p class="text-muted small mb-0">Evaluates thresholds on every incoming and outgoing movement, preventing negative stock and duplicate alerts.</p>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="medical-card p-4 h-100">
+            <div class="kpi-icon bg-danger-subtle text-danger mb-3"><i class="bi bi-calendar2-x"></i></div>
+            <h5 class="fw-bold">Batch-Wise Expiry Tracking</h5>
+            <p class="text-muted small mb-0">Separates valid, 60-day, 30-day, and expired batches automatically and excludes expired stock from available inventory.</p>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="medical-card p-4 h-100">
+            <div class="kpi-icon bg-teal-subtle mb-3"><i class="bi bi-cloud-arrow-up"></i></div>
+            <h5 class="fw-bold">AWS SNS &amp; DynamoDB Ready</h5>
+            <p class="text-muted small mb-0">Uses boto3 with IAM instance roles for DynamoDB persistence and SNS email/SMS alerts, plus local SQLite fallback.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="border-top py-3 bg-light">
+    <div class="container d-flex flex-wrap justify-content-between align-items-center small text-muted">
+      <span>&copy; 2026 MediStock &mdash; Cloud Medical Inventory Management</span>
+      <span>Health Check: <a href="{{ url_for('main.health') }}" class="text-decoration-none">/health</a></span>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}Expiry Tracking | MediStock{% endblock %}
+{% block page_title %}Batch Expiry Tracking &amp; Guardrails{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-6 col-xl-3">
+    <a href="{{ url_for('monitoring.expiry_tracking', bucket='expired') }}" class="text-decoration-none">
+      <div class="kpi-card border-danger-subtle">
+        <div class="text-danger small fw-semibold">Expired (Quarantined)</div>
+        <div class="fs-2 fw-bold text-danger">{{ buckets.expired|length }}</div>
+        <div class="small text-muted">Excluded from available stock</div>
+      </div>
+    </a>
+  </div>
+  <div class="col-6 col-xl-3">
+    <a href="{{ url_for('monitoring.expiry_tracking', bucket='30') }}" class="text-decoration-none">
+      <div class="kpi-card border-warning-subtle">
+        <div class="text-warning-emphasis small fw-semibold">Expiring &le; 30 Days</div>
+        <div class="fs-2 fw-bold text-warning">{{ buckets.expiring_30|length }}</div>
+        <div class="small text-muted">Urgent priority rotation</div>
+      </div>
+    </a>
+  </div>
+  <div class="col-6 col-xl-3">
+    <a href="{{ url_for('monitoring.expiry_tracking', bucket='60') }}" class="text-decoration-none">
+      <div class="kpi-card border-info-subtle">
+        <div class="text-info-emphasis small fw-semibold">Expiring 31&ndash;60 Days</div>
+        <div class="fs-2 fw-bold text-info">{{ buckets.expiring_60|length }}</div>
+        <div class="small text-muted">Monitor &amp; dispense first</div>
+      </div>
+    </a>
+  </div>
+  <div class="col-6 col-xl-3">
+    <a href="{{ url_for('monitoring.expiry_tracking', bucket='valid') }}" class="text-decoration-none">
+      <div class="kpi-card border-success-subtle">
+        <div class="text-success small fw-semibold">Valid (&gt; 60 Days)</div>
+        <div class="fs-2 fw-bold text-success">{{ buckets.valid|length }}</div>
+        <div class="small text-muted">Healthy shelf life</div>
+      </div>
+    </a>
+  </div>
+</div>
+
+<div class="medical-card p-3 mb-4">
+  <form method="GET" action="{{ url_for('monitoring.expiry_tracking') }}" class="row g-2 align-items-end">
+    <div class="col-md-3">
+      <label class="form-label small fw-medium">Search Medicine / Batch</label>
+      <input type="text" name="q" value="{{ filters.q }}" class="form-control form-control-sm" placeholder="Name, batch, category..." />
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-medium">Expiry Window</label>
+      <select name="bucket" class="form-select form-select-sm">
+        <option value="all" {% if filters.bucket == 'all' %}selected{% endif %}>All Batches</option>
+        <option value="expired" {% if filters.bucket == 'expired' %}selected{% endif %}>Expired</option>
+        <option value="30" {% if filters.bucket == '30' %}selected{% endif %}>Within 30 Days</option>
+        <option value="60" {% if filters.bucket == '60' %}selected{% endif %}>31 - 60 Days</option>
+        <option value="valid" {% if filters.bucket == 'valid' %}selected{% endif %}>Valid (&gt; 60d)</option>
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-medium">Expiry From</label>
+      <input type="date" name="expiry_from" value="{{ filters.expiry_from }}" class="form-control form-control-sm" />
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-medium">Expiry To</label>
+      <input type="date" name="expiry_to" value="{{ filters.expiry_to }}" class="form-control form-control-sm" />
+    </div>
+    <div class="col-md-3 d-flex gap-2">
+      <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Apply Filter</button>
+      <a href="{{ url_for('monitoring.expiry_tracking') }}" class="btn btn-outline-secondary btn-sm">Reset</a>
+    </div>
+  </form>
+</div>
+
+<div class="medical-card p-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h6 class="fw-bold mb-0">Batch Expiry Schedule ({{ filtered_medicines|length }} batches)</h6>
+    <form method="POST" action="{{ url_for('monitoring.trigger_expiry_check') }}" data-loading="Scanning expiry dates...">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <button type="submit" class="btn btn-outline-danger btn-sm">
+        <i class="bi bi-bell me-1"></i> Run Expiry Alert Scan
+      </button>
+    </form>
+  </div>
+
+  {% if filtered_medicines %}
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Medicine</th>
+          <th>Batch</th>
+          <th>Location</th>
+          <th>Quantity</th>
+          <th>Mfg Date</th>
+          <th>Expiry Date</th>
+          <th>Status</th>
+          <th>Availability</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for med in filtered_medicines %}
+        <tr class="{% if med.expiry_status.code == 'EXPIRED' %}table-danger{% endif %}">
+          <td><a href="{{ url_for('medicines.batch_details', medicine_id=med.medicine_id) }}" class="fw-semibold text-decoration-none">{{ med.medicine_name }}</a></td>
+          <td><code>{{ med.batch_number }}</code></td>
+          <td class="small">{{ med.storage_location }}</td>
+          <td class="small">{{ med.quantity }} {{ med.unit }}</td>
+          <td class="small text-muted">{{ med.manufacturing_date }}</td>
+          <td class="fw-semibold small">{{ med.expiry_date }}</td>
+          <td><span class="badge bg-{{ med.expiry_status.badge }}">{{ med.expiry_status.label }}</span></td>
+          <td class="small">
+            {% if med.expiry_status.dispensable %}
+              <span class="text-success fw-semibold"><i class="bi bi-check-circle me-1"></i>Available</span>
+            {% else %}
+              <span class="text-danger fw-bold"><i class="bi bi-slash-circle me-1"></i>Blocked / Expired</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="text-center text-muted py-4 small">No batches match the selected expiry filter.</div>
+  {% endif %}
+</div>
+{% endblock %}

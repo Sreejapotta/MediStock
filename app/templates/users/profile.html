@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Profile & Settings | MediStock{% endblock %}
+{% block page_title %}Profile &amp; System Settings{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="medical-card p-4 h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-person-gear text-primary me-2"></i>Profile &amp; Alert Preferences</h6>
+      <form method="POST" action="{{ url_for('users.profile') }}" data-loading="Saving profile...">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <input type="hidden" name="form_action" value="profile" />
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">Full Name</label>
+          <input type="text" name="name" value="{{ user.name }}" class="form-control form-control-sm" required />
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">Email (Read-Only)</label>
+          <input type="email" value="{{ user.email }}" class="form-control form-control-sm" disabled />
+        </div>
+        <div class="row g-2 mb-3">
+          <div class="col-sm-6">
+            <label class="form-label small fw-semibold">Phone</label>
+            <input type="text" name="phone" value="{{ user.phone|default('') }}" class="form-control form-control-sm" />
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label small fw-semibold">Department</label>
+            <input type="text" name="department" value="{{ user.department|default('Central Pharmacy') }}" class="form-control form-control-sm" />
+          </div>
+        </div>
+        <div class="mb-3">
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" name="notify_email" id="swEmail" {% if user.notify_email %}checked{% endif %} />
+            <label class="form-check-label small" for="swEmail">Enable Email / SNS Notifications</label>
+          </div>
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" name="notify_low_stock" id="swLow" {% if user.notify_low_stock %}checked{% endif %} />
+            <label class="form-check-label small" for="swLow">Alert on Low Stock</label>
+          </div>
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" name="notify_expiry" id="swExp" {% if user.notify_expiry %}checked{% endif %} />
+            <label class="form-check-label small" for="swExp">Alert on Batch Expiry</label>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm">Save Profile Settings</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="medical-card p-4 mb-3">
+      <h6 class="fw-bold mb-3"><i class="bi bi-key text-teal me-2"></i>Change Password</h6>
+      <form method="POST" action="{{ url_for('users.profile') }}" data-loading="Updating password...">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <input type="hidden" name="form_action" value="password" />
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">Current Password</label>
+          <input type="password" name="current_password" class="form-control form-control-sm" required />
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">New Password</label>
+          <input type="password" name="new_password" minlength="8" class="form-control form-control-sm" required />
+        </div>
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Confirm New Password</label>
+          <input type="password" name="confirm_password" minlength="8" class="form-control form-control-sm" required />
+        </div>
+        <button type="submit" class="btn btn-teal btn-sm">Update Password</button>
+      </form>
+    </div>
+
+    <div class="medical-card p-3 small">
+      <h6 class="fw-bold mb-2"><i class="bi bi-cloud-check text-primary me-2"></i>Active Environment Status</h6>
+      <div><strong>Role:</strong> <span class="badge bg-primary">{{ user.role }}</span></div>
+      <div class="mt-1"><strong>Database Backend:</strong> {{ db_backend }}</div>
+      <div class="mt-1"><strong>Alert Channel:</strong> {{ 'AWS SNS Live' if sns_configured else 'Local Notification Fallback' }}</div>
+    </div>
+  </div>
+</div>
+{% endblock %}

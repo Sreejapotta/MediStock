@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}Medicines Inventory | MediStock{% endblock %}
+{% block page_title %}Medicine Batches &amp; Inventory{% endblock %}
+
+{% block content %}
+<div class="medical-card p-3 mb-4">
+  <form method="GET" action="{{ url_for('medicines.list_medicines') }}" class="row g-2 align-items-end">
+    <div class="col-md-3">
+      <label class="form-label small fw-medium">Search</label>
+      <input type="text" name="q" value="{{ filters.q }}" class="form-control form-control-sm" placeholder="Name, generic, manufacturer, location..." />
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-medium">Category</label>
+      <select name="category" class="form-select form-select-sm">
+        <option value="">All Categories</option>
+        {% for cat in categories %}
+        <option value="{{ cat }}" {% if filters.category == cat %}selected{% endif %}>{{ cat }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-medium">Batch Filter</label>
+      <input type="text" name="batch" value="{{ filters.batch }}" class="form-control form-control-sm" placeholder="Batch #" />
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-medium">Stock Status</label>
+      <select name="stock_status" class="form-select form-select-sm">
+        <option value="">All Stock</option>
+        <option value="IN_STOCK" {% if filters.stock_status == 'IN_STOCK' %}selected{% endif %}>In Stock</option>
+        <option value="LOW_STOCK" {% if filters.stock_status == 'LOW_STOCK' %}selected{% endif %}>Low Stock</option>
+        <option value="OUT_OF_STOCK" {% if filters.stock_status == 'OUT_OF_STOCK' %}selected{% endif %}>Out of Stock</option>
+      </select>
+    </div>
+    <div class="col-md-3 d-flex gap-2">
+      <button type="submit" class="btn btn-primary btn-sm flex-grow-1"><i class="bi bi-search me-1"></i>Filter</button>
+      <a href="{{ url_for('medicines.list_medicines') }}" class="btn btn-outline-secondary btn-sm">Reset</a>
+      {% if current_user and current_user.role in ('Admin', 'Inventory Manager') %}
+      <a href="{{ url_for('medicines.add_medicine') }}" class="btn btn-teal btn-sm"><i class="bi bi-plus-lg"></i> Add</a>
+      {% endif %}
+    </div>
+  </form>
+</div>
+
+<div class="medical-card p-3">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h6 class="fw-bold mb-0">Medicine Batches ({{ total_items }} found)</h6>
+    <span class="small text-muted">Page {{ page }} of {{ total_pages }}</span>
+  </div>
+
+  {% if medicines %}
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Medicine &amp; Generic</th>
+          <th>Category</th>
+          <th>Batch &amp; Location</th>
+          <th>Qty / Min</th>
+          <th>Price</th>
+          <th>Supplier</th>
+          <th>Expiry</th>
+          <th>Status</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for med in medicines %}
+        <tr>
+          <td>
+            <a href="{{ url_for('medicines.batch_details', medicine_id=med.medicine_id) }}" class="fw-semibold text-decoration-none">{{ med.medicine_name }}</a>
+            <div class="small text-muted">{{ med.generic_name }} &bull; {{ med.manufacturer }}</div>
+          </td>
+          <td><span class="badge bg-light text-dark border">{{ med.category }}</span></td>
+          <td>
+            <code>{{ med.batch_number }}</code>
+            <div class="small text-muted">{{ med.storage_location }}</div>
+          </td>
+          <td>
+            <span class="fw-bold {% if med.stock_status.is_low %}text-danger{% else %}text-success{% endif %}">{{ med.quantity }}</span>
+            <span class="small text-muted">{{ med.unit }} (Min: {{ med.min_stock_threshold }})</span>
+          </td>
+          <td class="small">&#8377;{{ "%.2f"|format(med.purchase_price) }}</td>
+          <td class="small">{{ med.supplier }}</td>
+          <td class="small">
+            <div>{{ med.expiry_date }}</div>
+            <span class="badge bg-{{ med.expiry_status.badge }}">{{ med.expiry_status.label }}</span>
+          </td>
+          <td><span class="badge bg-{{ med.stock_status.badge }}">{{ med.stock_status.label }}</span></td>
+          <td class="text-end text-nowrap">
+            <a href="{{ url_for('medicines.batch_details', medicine_id=med.medicine_id) }}" class="btn btn-outline-info btn-sm" title="Batch Details">
+              <i class="bi bi-eye"></i>
+            </a>
+            {% if current_user and current_user.role in ('Admin', 'Inventory Manager') %}
+            <a href="{{ url_for('medicines.edit_medicine', medicine_id=med.medicine_id) }}" class="btn btn-outline-primary btn-sm" title="Edit Batch">
+              <i class="bi bi-pencil"></i>
+            </a>
+            <form method="POST" action="{{ url_for('medicines.remove_medicine', medicine_id=med.medicine_id) }}" class="d-inline" data-confirm="Delete medicine batch {{ med.batch_number }} ({{ med.medicine_name }})?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+              <button type="submit" class="btn btn-outline-danger btn-sm" title="Delete Batch"><i class="bi bi-trash"></i></button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if total_pages > 1 %}
+  <nav class="mt-3" aria-label="Medicine pagination">
+    <ul class="pagination pagination-sm justify-content-end mb-0">
+      <li class="page-item {% if page <= 1 %}disabled{% endif %}">
+        <a class="page-link" href="{{ url_for('medicines.list_medicines', page=page-1, q=filters.q, category=filters.category, batch=filters.batch, supplier=filters.supplier, stock_status=filters.stock_status) }}">Previous</a>
+      </li>
+      {% for p in range(1, total_pages + 1) %}
+      <li class="page-item {% if p == page %}active{% endif %}">
+        <a class="page-link" href="{{ url_for('medicines.list_medicines', page=p, q=filters.q, category=filters.category, batch=filters.batch, supplier=filters.supplier, stock_status=filters.stock_status) }}">{{ p }}</a>
+      </li>
+      {% endfor %}
+      <li class="page-item {% if page >= total_pages %}disabled{% endif %}">
+        <a class="page-link" href="{{ url_for('medicines.list_medicines', page=page+1, q=filters.q, category=filters.category, batch=filters.batch, supplier=filters.supplier, stock_status=filters.stock_status) }}">Next</a>
+      </li>
+    </ul>
+  </nav>
+  {% endif %}
+  {% else %}
+  <div class="text-center py-5 text-muted">
+    <i class="bi bi-inbox fs-1 d-block mb-2"></i>
+    No medicine batches match your search filters.
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

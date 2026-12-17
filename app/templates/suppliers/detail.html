@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}{{ supplier.supplier_name }} | Supplier Details{% endblock %}
+{% block page_title %}Supplier Details{% endblock %}
+
+{% block content %}
+<div class="medical-card p-4 mb-4">
+  <div class="d-flex justify-content-between align-items-start mb-3">
+    <div>
+      <h4 class="fw-bold mb-1">{{ supplier.supplier_name }}</h4>
+      <span class="badge bg-success-subtle text-success">{{ supplier.status }}</span>
+    </div>
+    <a href="{{ url_for('suppliers.list_suppliers') }}" class="btn btn-outline-secondary btn-sm">Back to Suppliers</a>
+  </div>
+  <div class="row g-3 small">
+    <div class="col-md-4"><div class="text-muted">Contact Person</div><div class="fw-semibold">{{ supplier.contact_person }}</div></div>
+    <div class="col-md-4"><div class="text-muted">Phone</div><div class="fw-semibold">{{ supplier.phone }}</div></div>
+    <div class="col-md-4"><div class="text-muted">Email</div><div class="fw-semibold">{{ supplier.email }}</div></div>
+    <div class="col-md-6"><div class="text-muted">Address</div><div class="fw-semibold">{{ supplier.address }}</div></div>
+    <div class="col-md-6"><div class="text-muted">Supplied Medicines</div><div class="fw-semibold">{{ supplier.supplied_medicines or 'Not specified' }}</div></div>
+  </div>
+</div>
+
+<div class="medical-card p-3">
+  <h6 class="fw-bold mb-3">Linked Medicine Batches ({{ linked_batches|length }})</h6>
+  {% if linked_batches %}
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Medicine</th>
+          <th>Batch</th>
+          <th>Quantity</th>
+          <th>Purchase Price</th>
+          <th>Expiry Date</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in linked_batches %}
+        <tr>
+          <td><a href="{{ url_for('medicines.batch_details', medicine_id=b.medicine_id) }}" class="fw-semibold text-decoration-none">{{ b.medicine_name }}</a></td>
+          <td><code>{{ b.batch_number }}</code></td>
+          <td>{{ b.quantity }} {{ b.unit }}</td>
+          <td>&#8377;{{ "%.2f"|format(b.purchase_price) }}</td>
+          <td>{{ b.expiry_date }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="text-center text-muted py-4 small">No medicine batches are currently linked to this supplier.</div>
+  {% endif %}
+</div>
+{% endblock %}
