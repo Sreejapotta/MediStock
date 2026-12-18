@@ -1,46 +1,70 @@
-"""Shared Boto3 AWS client and resource factories."""
+"""Shared Boto3 AWS client and resource factories backed by aws_config.py."""
 
-import boto3
 from flask import current_app
+
+from aws_config import (
+    get_boto3_session,
+    get_cognito_client as _cfg_cognito,
+    get_dynamodb_client as _cfg_ddb_client,
+    get_dynamodb_resource as _cfg_ddb_resource,
+    get_logs_client as _cfg_logs,
+    get_s3_client as _cfg_s3,
+    get_sns_client as _cfg_sns,
+)
 
 
 def _get_session():
-    region = current_app.config.get("AWS_REGION", "ap-south-1")
-    profile = current_app.config.get("AWS_PROFILE")
-    if profile:
-        return boto3.Session(profile_name=profile, region_name=region)
-    return boto3.Session(region_name=region)
+    return get_boto3_session(
+        region=current_app.config.get("AWS_REGION", "ap-south-1"),
+        profile=current_app.config.get("AWS_PROFILE"),
+    )
 
 
 def get_cognito_client():
     """Return a Boto3 Cognito Identity Provider client."""
-    return _get_session().client("cognito-idp")
+    return _cfg_cognito(
+        region=current_app.config.get("AWS_REGION", "ap-south-1"),
+        profile=current_app.config.get("AWS_PROFILE"),
+    )
 
 
 def get_dynamodb_resource():
     """Return a Boto3 DynamoDB service resource (supports DynamoDB Local via endpoint_url)."""
-    endpoint = current_app.config.get("DYNAMODB_ENDPOINT_URL")
-    kwargs = {"endpoint_url": endpoint} if endpoint else {}
-    return _get_session().resource("dynamodb", **kwargs)
+    return _cfg_ddb_resource(
+        region=current_app.config.get("AWS_REGION", "ap-south-1"),
+        profile=current_app.config.get("AWS_PROFILE"),
+        endpoint_url=current_app.config.get("DYNAMODB_ENDPOINT_URL"),
+    )
 
 
 def get_dynamodb_client():
     """Return a Boto3 low-level DynamoDB client (supports DynamoDB Local via endpoint_url)."""
-    endpoint = current_app.config.get("DYNAMODB_ENDPOINT_URL")
-    kwargs = {"endpoint_url": endpoint} if endpoint else {}
-    return _get_session().client("dynamodb", **kwargs)
+    return _cfg_ddb_client(
+        region=current_app.config.get("AWS_REGION", "ap-south-1"),
+        profile=current_app.config.get("AWS_PROFILE"),
+        endpoint_url=current_app.config.get("DYNAMODB_ENDPOINT_URL"),
+    )
 
 
 def get_s3_client():
     """Return a Boto3 S3 client."""
-    return _get_session().client("s3")
+    return _cfg_s3(
+        region=current_app.config.get("AWS_REGION", "ap-south-1"),
+        profile=current_app.config.get("AWS_PROFILE"),
+    )
 
 
 def get_sns_client():
     """Return a Boto3 SNS client."""
-    return _get_session().client("sns")
+    return _cfg_sns(
+        region=current_app.config.get("AWS_REGION", "ap-south-1"),
+        profile=current_app.config.get("AWS_PROFILE"),
+    )
 
 
 def get_logs_client():
     """Return a Boto3 CloudWatch Logs client."""
-    return _get_session().client("logs")
+    return _cfg_logs(
+        region=current_app.config.get("AWS_REGION", "ap-south-1"),
+        profile=current_app.config.get("AWS_PROFILE"),
+    )

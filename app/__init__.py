@@ -1,6 +1,7 @@
 """MediStock Flask application factory."""
 
 from flask import Flask, g, jsonify, render_template, request, session
+from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
 
 from config import Config
 from app.auth.cognito_service import is_cognito_active
@@ -91,5 +92,18 @@ def create_app(config_class=Config) -> Flask:
         if request.path.startswith("/api/"):
             return jsonify({"error": "Internal server error."}), 500
         return render_template("errors/500.html"), 500
+
+    @app.errorhandler(NoCredentialsError)
+    @app.errorhandler(BotoCoreError)
+    @app.errorhandler(ClientError)
+    def aws_connection_error(err):
+        app.logger.error("AWS service error: %s", err)
+        msg = (
+            "AWS service connection failed. Check your AWS credentials (`aws login` / `aws configure`), "
+            f"region ({app.config.get('AWS_REGION')}), and provisioned resources: {err}"
+        )
+        if request.path.startswith("/api/"):
+            return jsonify({"error": msg}), 503
+        return render_template("errors/404.html", error_title="AWS Connection Error", error_message=msg), 503
 
     return app

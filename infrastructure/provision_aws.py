@@ -20,7 +20,17 @@ def ensure_dynamodb_tables(ddb_client) -> None:
         {
             "TableName": "MediStock_Users",
             "KeySchema": [{"AttributeName": "user_id", "KeyType": "HASH"}],
-            "AttributeDefinitions": [{"AttributeName": "user_id", "AttributeType": "S"}],
+            "AttributeDefinitions": [
+                {"AttributeName": "user_id", "KeyType": "S"},
+                {"AttributeName": "email", "KeyType": "S"},
+            ],
+            "GlobalSecondaryIndexes": [
+                {
+                    "IndexName": "GSI_UserEmail",
+                    "KeySchema": [{"AttributeName": "email", "KeyType": "HASH"}],
+                    "Projection": {"ProjectionType": "ALL"},
+                }
+            ],
         },
         {
             "TableName": "MediStock_Medicines",
@@ -33,7 +43,7 @@ def ensure_dynamodb_tables(ddb_client) -> None:
             "AttributeDefinitions": [{"AttributeName": "supplier_id", "AttributeType": "S"}],
         },
         {
-            "TableName": "MediStock_StockMovements",
+            "TableName": "MediStock_InventoryTransactions",
             "KeySchema": [{"AttributeName": "movement_id", "KeyType": "HASH"}],
             "AttributeDefinitions": [
                 {"AttributeName": "movement_id", "AttributeType": "S"},

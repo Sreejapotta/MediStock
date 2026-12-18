@@ -31,7 +31,9 @@ def main() -> int:
         os.environ.get("DYNAMODB_USERS_TABLE", "MediStock_Users"),
         os.environ.get("DYNAMODB_MEDICINES_TABLE", "MediStock_Medicines"),
         os.environ.get("DYNAMODB_SUPPLIERS_TABLE", "MediStock_Suppliers"),
-        os.environ.get("DYNAMODB_MOVEMENTS_TABLE", "MediStock_StockMovements"),
+        os.environ.get("DYNAMODB_TRANSACTIONS_TABLE")
+        or os.environ.get("DYNAMODB_MOVEMENTS_TABLE")
+        or "MediStock_InventoryTransactions",
         os.environ.get("DYNAMODB_NOTIFICATIONS_TABLE", "MediStock_Notifications"),
     ]:
         desc = ddb.describe_table(TableName=tbl)["Table"]

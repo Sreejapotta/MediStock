@@ -86,6 +86,8 @@ def init_sqlite_schema() -> None:
                 facility TEXT NOT NULL DEFAULT 'Central Pharmacy',
                 document_s3_key TEXT DEFAULT '',
                 document_filename TEXT DEFAULT '',
+                image_s3_key TEXT DEFAULT '',
+                image_filename TEXT DEFAULT '',
                 created_by TEXT DEFAULT '',
                 created_date TEXT NOT NULL,
                 updated_date TEXT NOT NULL
@@ -127,6 +129,11 @@ def init_sqlite_schema() -> None:
             );
             """
         )
+        # Idempotent column migration for existing SQLite databases
+        cols = {row["name"] for row in conn.execute("PRAGMA table_info(medicines)").fetchall()}
+        for col_name in ("image_s3_key", "image_filename"):
+            if col_name not in cols:
+                conn.execute(f"ALTER TABLE medicines ADD COLUMN {col_name} TEXT DEFAULT ''")
 
 
 def seed_development_data() -> None:

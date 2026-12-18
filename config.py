@@ -58,7 +58,12 @@ class Config:
     DYNAMODB_USERS_TABLE = os.environ.get("DYNAMODB_USERS_TABLE", "MediStock_Users")
     DYNAMODB_MEDICINES_TABLE = os.environ.get("DYNAMODB_MEDICINES_TABLE", "MediStock_Medicines")
     DYNAMODB_SUPPLIERS_TABLE = os.environ.get("DYNAMODB_SUPPLIERS_TABLE", "MediStock_Suppliers")
-    DYNAMODB_MOVEMENTS_TABLE = os.environ.get("DYNAMODB_MOVEMENTS_TABLE", "MediStock_StockMovements")
+    DYNAMODB_MOVEMENTS_TABLE = (
+        os.environ.get("DYNAMODB_TRANSACTIONS_TABLE")
+        or os.environ.get("DYNAMODB_MOVEMENTS_TABLE")
+        or "MediStock_InventoryTransactions"
+    )
+    DYNAMODB_TRANSACTIONS_TABLE = DYNAMODB_MOVEMENTS_TABLE
     DYNAMODB_ACTIVITIES_TABLE = DYNAMODB_MOVEMENTS_TABLE
     DYNAMODB_NOTIFICATIONS_TABLE = os.environ.get("DYNAMODB_NOTIFICATIONS_TABLE", "MediStock_Notifications")
 

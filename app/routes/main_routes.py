@@ -2,8 +2,10 @@
 
 from flask import Blueprint, jsonify, render_template, session, current_app
 from app.auth.cognito_service import is_cognito_active
+from app.auth.decorators import login_required
 from app.database.dynamodb_service import is_dynamodb_active
 from app.notifications.sns_service import is_sns_configured
+from aws_connection_test import run_real_aws_checks
 
 main_bp = Blueprint("main", __name__)
 
@@ -33,3 +35,11 @@ def health():
         ),
         200,
     )
+
+
+@main_bp.route("/api/aws-status")
+@login_required
+def aws_status():
+    """Run real AWS API checks (STS, DynamoDB, S3, SNS) — never fakes CONNECTED."""
+    report = run_real_aws_checks(verify_rw=False)
+    return jsonify(report), (200 if report["overall_connected"] else 503)

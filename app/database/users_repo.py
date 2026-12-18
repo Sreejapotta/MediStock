@@ -1,7 +1,7 @@
 """User repository supporting AWS DynamoDB and SQLite local fallback."""
 
 import uuid
-from boto3.dynamodb.conditions import Attr
+from boto3.dynamodb.conditions import Attr, Key
 from botocore.exceptions import ClientError
 
 from app.database.dynamodb_service import (
@@ -38,7 +38,7 @@ def get_user_by_id(user_id: str) -> dict | None:
 
 
 def get_user_by_email(email: str) -> dict | None:
-    """Fetch a user by lowercase email."""
+    """Fetch a user by lowercase email (uses GSI_UserEmail with paginated scan fallback)."""
     clean_email = email.strip().lower()
     if not is_dynamodb_active():
         with get_sqlite_conn() as conn:
@@ -46,8 +46,26 @@ def get_user_by_email(email: str) -> dict | None:
             return _row_to_user(row)
 
     table = get_table("DYNAMODB_USERS_TABLE")
+    try:
+        resp = table.query(
+            IndexName="GSI_UserEmail",
+            KeyConditionExpression=Key("email").eq(clean_email),
+            Limit=1,
+        )
+        items = resp.get("Items", [])
+        if items:
+            return deserialize_item(items[0])
+    except ClientError:
+        pass
+
     resp = table.scan(FilterExpression=Attr("email").eq(clean_email))
     items = resp.get("Items", [])
+    while not items and "LastEvaluatedKey" in resp:
+        resp = table.scan(
+            FilterExpression=Attr("email").eq(clean_email),
+            ExclusiveStartKey=resp["LastEvaluatedKey"],
+        )
+        items = resp.get("Items", [])
     return deserialize_item(items[0]) if items else None
 
 

@@ -91,7 +91,7 @@
         <input type="date" name="expiry_date" value="{{ medicine.expiry_date }}" class="form-control" required />
       </div>
 
-      <div class="col-md-6">
+      <div class="col-md-4">
         <label class="form-label small fw-semibold">Facility / Department</label>
         <select name="facility" class="form-select">
           {% for fac in facilities %}
@@ -99,8 +99,15 @@
           {% endfor %}
         </select>
       </div>
-      <div class="col-md-6">
-        <label class="form-label small fw-semibold">Replace Medicine / Supplier Document (Amazon S3)</label>
+      <div class="col-md-4">
+        <label class="form-label small fw-semibold">Replace Medicine Image (Private S3)</label>
+        <input type="file" name="medicine_image" class="form-control" accept=".png,.jpg,.jpeg" />
+        {% if medicine.image_s3_key %}
+        <small class="text-muted">Current: <a href="{{ url_for('medicines.view_image', medicine_id=medicine.medicine_id) }}" target="_blank">{{ medicine.image_filename or 'View Image' }}</a></small>
+        {% endif %}
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small fw-semibold">Replace Invoice / Document (Private S3)</label>
         <input type="file" name="medicine_document" class="form-control" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.csv,.txt" />
         {% if medicine.document_s3_key %}
         <small class="text-muted">Current: <a href="{{ url_for('medicines.download_document', medicine_id=medicine.medicine_id) }}">{{ medicine.document_filename or 'Download Document' }}</a></small>

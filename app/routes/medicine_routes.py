@@ -200,6 +200,18 @@ def list_medicines():
     )
 
 
+def _handle_s3_upload(file_storage, folder: str, label: str) -> tuple[dict | None, str | None]:
+    """Validate and upload a file to private Amazon S3 without failing silently."""
+    if not file_storage or not file_storage.filename:
+        return None, None
+    if not current_app.config.get("S3_BUCKET_NAME"):
+        return None, f"{label} upload skipped because S3_BUCKET_NAME is not configured."
+    if not allowed_file(file_storage.filename):
+        return None, f"Unsupported {label.lower()} file type."
+    uploaded = upload_file_to_s3(file_storage, folder=folder)
+    return uploaded, None
+
+
 @medicine_bp.route("/medicines/add", methods=["GET", "POST"])
 @manager_or_admin_required
 def add_medicine():
@@ -221,11 +233,11 @@ def add_medicine():
 
         data["created_by"] = g.current_user["user_id"]
         doc_file = request.files.get("medicine_document")
-        if doc_file and doc_file.filename:
-            if not current_app.config.get("S3_BUCKET_NAME"):
-                flash("Document upload skipped because S3_BUCKET_NAME is not configured.", "warning")
-            elif not allowed_file(doc_file.filename):
-                flash("Unsupported document file type.", "danger")
+        img_file = request.files.get("medicine_image")
+        try:
+            doc_up, doc_warn = _handle_s3_upload(doc_file, "uploads/medicines", "Invoice / Document")
+            if doc_warn and doc_warn.startswith("Unsupported"):
+                flash(doc_warn, "danger")
                 return render_template(
                     "medicines/add.html",
                     categories=MEDICINE_CATEGORIES,
@@ -234,14 +246,31 @@ def add_medicine():
                     suppliers=suppliers,
                     form_data=request.form,
                 )
-            else:
-                try:
-                    uploaded = upload_file_to_s3(doc_file, folder="uploads/medicines")
-                    data["document_s3_key"] = uploaded["s3_key"]
-                    data["document_filename"] = uploaded["filename"]
-                except Exception as exc:
-                    current_app.logger.warning("S3 upload failed: %s", exc)
-                    flash(f"Document upload to S3 failed: {exc}", "warning")
+            if doc_warn:
+                flash(doc_warn, "warning")
+            if doc_up:
+                data["document_s3_key"] = doc_up["s3_key"]
+                data["document_filename"] = doc_up["filename"]
+
+            img_up, img_warn = _handle_s3_upload(img_file, "uploads/images", "Medicine Image")
+            if img_warn and img_warn.startswith("Unsupported"):
+                flash(img_warn, "danger")
+                return render_template(
+                    "medicines/add.html",
+                    categories=MEDICINE_CATEGORIES,
+                    units=UNITS,
+                    facilities=FACILITIES,
+                    suppliers=suppliers,
+                    form_data=request.form,
+                )
+            if img_warn:
+                flash(img_warn, "warning")
+            if img_up:
+                data["image_s3_key"] = img_up["s3_key"]
+                data["image_filename"] = img_up["filename"]
+        except Exception as exc:
+            current_app.logger.warning("S3 upload failed: %s", exc)
+            flash(f"File upload to S3 failed: {exc}", "warning")
 
         try:
             created = create_medicine(data)
@@ -338,11 +367,11 @@ def edit_medicine(medicine_id: str):
             )
 
         doc_file = request.files.get("medicine_document")
-        if doc_file and doc_file.filename:
-            if not current_app.config.get("S3_BUCKET_NAME"):
-                flash("Document upload skipped because S3_BUCKET_NAME is not configured.", "warning")
-            elif not allowed_file(doc_file.filename):
-                flash("Unsupported document file type.", "danger")
+        img_file = request.files.get("medicine_image")
+        try:
+            doc_up, doc_warn = _handle_s3_upload(doc_file, "uploads/medicines", "Invoice / Document")
+            if doc_warn and doc_warn.startswith("Unsupported"):
+                flash(doc_warn, "danger")
                 return render_template(
                     "medicines/edit.html",
                     medicine=_enrich_medicine(medicine),
@@ -351,16 +380,35 @@ def edit_medicine(medicine_id: str):
                     facilities=FACILITIES,
                     suppliers=suppliers,
                 )
-            else:
-                try:
-                    uploaded = upload_file_to_s3(doc_file, folder="uploads/medicines")
-                    data["document_s3_key"] = uploaded["s3_key"]
-                    data["document_filename"] = uploaded["filename"]
-                    if medicine.get("document_s3_key"):
-                        delete_s3_object(medicine["document_s3_key"])
-                except Exception as exc:
-                    current_app.logger.warning("S3 replacement upload failed: %s", exc)
-                    flash(f"Document upload to S3 failed: {exc}", "warning")
+            if doc_warn:
+                flash(doc_warn, "warning")
+            if doc_up:
+                data["document_s3_key"] = doc_up["s3_key"]
+                data["document_filename"] = doc_up["filename"]
+                if medicine.get("document_s3_key"):
+                    delete_s3_object(medicine["document_s3_key"])
+
+            img_up, img_warn = _handle_s3_upload(img_file, "uploads/images", "Medicine Image")
+            if img_warn and img_warn.startswith("Unsupported"):
+                flash(img_warn, "danger")
+                return render_template(
+                    "medicines/edit.html",
+                    medicine=_enrich_medicine(medicine),
+                    categories=MEDICINE_CATEGORIES,
+                    units=UNITS,
+                    facilities=FACILITIES,
+                    suppliers=suppliers,
+                )
+            if img_warn:
+                flash(img_warn, "warning")
+            if img_up:
+                data["image_s3_key"] = img_up["s3_key"]
+                data["image_filename"] = img_up["filename"]
+                if medicine.get("image_s3_key"):
+                    delete_s3_object(medicine["image_s3_key"])
+        except Exception as exc:
+            current_app.logger.warning("S3 replacement upload failed: %s", exc)
+            flash(f"File upload to S3 failed: {exc}", "warning")
 
         try:
             prev_qty = int(medicine.get("quantity", 0))
@@ -490,11 +538,13 @@ def remove_medicine(medicine_id: str):
         flash("Medicine not found or already deleted.", "warning")
         return redirect(url_for("medicines.list_medicines"))
 
-    if deleted.get("document_s3_key") and current_app.config.get("S3_BUCKET_NAME"):
-        try:
-            delete_s3_object(deleted["document_s3_key"])
-        except Exception as exc:
-            current_app.logger.warning("S3 cleanup warning: %s", exc)
+    if current_app.config.get("S3_BUCKET_NAME"):
+        for key_field in ("document_s3_key", "image_s3_key"):
+            if deleted.get(key_field):
+                try:
+                    delete_s3_object(deleted[key_field])
+                except Exception as exc:
+                    current_app.logger.warning("S3 cleanup warning: %s", exc)
 
     log_movement(
         medicine_id=medicine_id,
@@ -527,6 +577,26 @@ def download_document(medicine_id: str):
         medicine["document_s3_key"],
         expiration=300,
         download_name=medicine.get("document_filename") or "medicine-document",
+    )
+    return redirect(url)
+
+
+@medicine_bp.route("/medicines/<medicine_id>/image")
+@login_required
+def view_image(medicine_id: str):
+    """Generate a short-lived S3 pre-signed URL for a medicine's private image."""
+    medicine = get_medicine_by_id(medicine_id)
+    if not medicine or not medicine.get("image_s3_key"):
+        flash("No image attached to this medicine batch.", "warning")
+        return redirect(url_for("medicines.batch_details", medicine_id=medicine_id))
+    if not current_app.config.get("S3_BUCKET_NAME"):
+        flash("S3_BUCKET_NAME is not configured.", "warning")
+        return redirect(url_for("medicines.batch_details", medicine_id=medicine_id))
+
+    url = generate_presigned_download_url(
+        medicine["image_s3_key"],
+        expiration=300,
+        download_name=None,
     )
     return redirect(url)
 

@@ -606,6 +606,94 @@ def test_s3_document_download_and_report_archive(tmp_path):
         mock_rep_up.assert_called_once()
 
 
+def test_s3_medicine_image_upload_and_presigned_view(tmp_path):
+    import io
+
+    class ImgS3Config(Config):
+        TESTING = True
+        FLASK_ENV = "development"
+        SECRET_KEY = "s3-img-secret"
+        DB_BACKEND = "sqlite"
+        SQLITE_DB_PATH = str(tmp_path / "s3img.db")
+        ENABLE_DEV_SEED = False
+        CSRF_ENABLED = False
+        ENABLE_CLOUDWATCH_LOGGING = False
+        S3_BUCKET_NAME = "medistock-test-bucket"
+
+    app_s3 = create_app(ImgS3Config)
+    with app_s3.app_context():
+        create_user(
+            name="Admin",
+            email="imgadmin@test.local",
+            password_hash=generate_password_hash("AdminPass123"),
+            role="Admin",
+        )
+    c = app_s3.test_client()
+    _login(c, "imgadmin@test.local", "AdminPass123")
+
+    with patch(
+        "app.routes.medicine_routes.upload_file_to_s3",
+        return_value={"s3_key": "uploads/images/box.png", "filename": "box.png"},
+    ) as mock_up, patch(
+        "app.routes.medicine_routes.generate_presigned_download_url",
+        return_value="https://s3.example.com/presigned-img",
+    ):
+        add = c.post(
+            "/medicines/add",
+            data={
+                "medicine_name": "Amoxicillin",
+                "generic_name": "Amoxicillin",
+                "category": "Antibiotics",
+                "manufacturer": "Sun",
+                "batch_number": "BATCH-IMG-1",
+                "quantity": "25",
+                "unit": "Capsules",
+                "purchase_price": "5.0",
+                "supplier": "MedLine",
+                "manufacturing_date": (date.today() - timedelta(days=10)).isoformat(),
+                "expiry_date": (date.today() + timedelta(days=180)).isoformat(),
+                "min_stock_threshold": "10",
+                "storage_location": "Shelf B1",
+                "medicine_image": (io.BytesIO(b"\x89PNG\r\n\x1a\n"), "box.png"),
+            },
+            content_type="multipart/form-data",
+            follow_redirects=False,
+        )
+        assert add.status_code == 302
+        mock_up.assert_called_once()
+        med_id = add.headers["Location"].rstrip("/").split("/")[-1]
+
+        img_resp = c.get(f"/medicines/{med_id}/image", follow_redirects=False)
+        assert img_resp.status_code == 302
+        assert img_resp.headers["Location"] == "https://s3.example.com/presigned-img"
+
+
+def test_real_aws_status_never_fakes_connected_without_credentials(client):
+    from botocore.exceptions import NoCredentialsError
+
+    _login(client, "admin@test.local", "AdminPass123")
+    with patch("aws_connection_test.get_boto3_session", side_effect=NoCredentialsError()):
+        resp = client.get("/api/aws-status")
+        assert resp.status_code == 503
+        data = resp.get_json()
+        assert data["overall_connected"] is False
+        assert data["services"]["sts"]["status"] == "NOT CONNECTED"
+
+
+def test_dynamodb_setup_definitions():
+    from dynamodb_setup import build_table_definitions
+
+    defs = build_table_definitions()
+    names = {d["TableName"] for d in defs}
+    assert {
+        "MediStock_Users",
+        "MediStock_Medicines",
+        "MediStock_Suppliers",
+        "MediStock_InventoryTransactions",
+        "MediStock_Notifications",
+    } == names
+
+
 def test_lambda_monitor_schema_and_deduplication():
     import json
     from types import SimpleNamespace

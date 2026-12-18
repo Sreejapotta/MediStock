@@ -4,10 +4,16 @@ import re
 from flask import Blueprint, current_app, flash, g, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from app.auth.cognito_service import CognitoAuthError, change_user_password, is_cognito_active
+from app.auth.cognito_service import (
+    CognitoAuthError,
+    change_user_password,
+    is_cognito_active,
+    register_user,
+)
 from app.auth.decorators import admin_required, login_required
 from app.auth.security import validate_password_strength
 from app.database.dynamodb_service import is_dynamodb_active
+from aws_connection_test import run_real_aws_checks
 from app.database.users_repo import (
     VALID_ROLES,
     create_user,
@@ -17,6 +23,7 @@ from app.database.users_repo import (
     update_user_profile,
     update_user_role,
     update_user_status,
+    upsert_cognito_user,
 )
 from app.notifications.sns_service import is_sns_configured, list_topic_subscriptions, subscribe_email_to_topic
 
@@ -65,6 +72,31 @@ def create_managed_user():
     valid_pw, pw_err = validate_password_strength(password)
     if not valid_pw:
         flash(pw_err, "danger")
+        return redirect(url_for("users.manage_users"))
+
+    if is_cognito_active():
+        try:
+            reg = register_user(name=name, email=email, password=password)
+            sub = reg.get("user_sub")
+            if sub:
+                upsert_cognito_user(
+                    user_id=sub,
+                    name=name,
+                    email=email,
+                    role=role,
+                    phone=phone,
+                    department=department,
+                    status="ACTIVE",
+                )
+            flash(
+                f"User '{email}' registered in Amazon Cognito with role '{role}'. "
+                "They must verify their email code before signing in.",
+                "success",
+            )
+        except CognitoAuthError as exc:
+            flash(str(exc), "danger")
+        except Exception as exc:
+            flash(f"Failed to create Cognito user: {exc}", "danger")
         return redirect(url_for("users.manage_users"))
 
     try:
@@ -212,6 +244,7 @@ def profile():
             flash("Profile & notification settings saved.", "success")
         return redirect(url_for("users.profile"))
 
+    aws_report = run_real_aws_checks(verify_rw=False)
     return render_template(
         "users/profile.html",
         user=g.current_user,
@@ -219,4 +252,5 @@ def profile():
         sns_configured=is_sns_configured(),
         cognito_active=is_cognito_active(),
         s3_configured=bool(current_app.config.get("S3_BUCKET_NAME")),
+        aws_report=aws_report,
     )

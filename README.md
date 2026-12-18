@@ -53,10 +53,17 @@ Open **http://127.0.0.1:5000** in your browser.
 
 ---
 
-## AWS Production Deployment (EC2 + DynamoDB + IAM + SNS)
+## AWS Production Deployment (EC2 + DynamoDB + S3 + SNS + IAM)
+
+Key AWS configuration & verification files:
+- `aws_config.py` — Centralized Boto3 session & client factory (supports `AWS_PROFILE` locally or EC2 IAM Role in production)
+- `dynamodb_setup.py` — Creates the 5 DynamoDB tables (`MediStock_Users`, `MediStock_Medicines`, `MediStock_Suppliers`, `MediStock_InventoryTransactions`, `MediStock_Notifications`) with primary keys and GSIs
+- `aws_connection_test.py` — Live verification script checking AWS STS identity, DynamoDB read/write, private S3 bucket, and SNS permissions (`CONNECTED` / `NOT CONNECTED`)
+- `.env.example` — Environment template (copy to `.env`; never commit `.env` or AWS keys)
 
 See [docs/STEP_BY_STEP_DEPLOYMENT.md](docs/STEP_BY_STEP_DEPLOYMENT.md) for complete setup instructions covering:
-1. Creating the 5 DynamoDB tables (`MediStock_Users`, `MediStock_Medicines`, `MediStock_Suppliers`, `MediStock_StockMovements`, `MediStock_Notifications`)
-2. Setting up the Amazon SNS topic & email/SMS subscriptions
-3. Attaching the least-privilege IAM Role (`infrastructure/iam/ec2_least_privilege_policy.json`) to EC2 (zero hardcoded AWS keys)
-4. Deploying Flask on EC2 with Gunicorn, systemd, and Nginx
+1. Running `python dynamodb_setup.py --region ap-south-1` (or `python infrastructure/provision_aws.py`) after AWS CLI sign-in
+2. Setting up the private Amazon S3 bucket & Amazon SNS topic (`MediStock-Alerts`)
+3. Verifying real connectivity with `python aws_connection_test.py`
+4. Attaching the least-privilege IAM Role (`infrastructure/iam/ec2_least_privilege_policy.json`) to EC2 (zero hardcoded AWS keys)
+5. Deploying Flask on EC2 with Gunicorn, systemd, and Nginx

@@ -16,6 +16,8 @@
         "arn:aws:dynamodb:${AWS_REGION}:${AWS_ACCOUNT_ID}:table/MediStock_Users",
         "arn:aws:dynamodb:${AWS_REGION}:${AWS_ACCOUNT_ID}:table/MediStock_Medicines",
         "arn:aws:dynamodb:${AWS_REGION}:${AWS_ACCOUNT_ID}:table/MediStock_Suppliers",
+        "arn:aws:dynamodb:${AWS_REGION}:${AWS_ACCOUNT_ID}:table/MediStock_InventoryTransactions",
+        "arn:aws:dynamodb:${AWS_REGION}:${AWS_ACCOUNT_ID}:table/MediStock_InventoryTransactions/index/*",
         "arn:aws:dynamodb:${AWS_REGION}:${AWS_ACCOUNT_ID}:table/MediStock_StockMovements",
         "arn:aws:dynamodb:${AWS_REGION}:${AWS_ACCOUNT_ID}:table/MediStock_StockMovements/index/*",
         "arn:aws:dynamodb:${AWS_REGION}:${AWS_ACCOUNT_ID}:table/MediStock_Notifications",

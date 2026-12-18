@@ -91,6 +91,8 @@ def create_medicine(data: dict) -> dict:
         "facility": data.get("facility", "Central Pharmacy").strip() or "Central Pharmacy",
         "document_s3_key": data.get("document_s3_key", ""),
         "document_filename": data.get("document_filename", ""),
+        "image_s3_key": data.get("image_s3_key", ""),
+        "image_filename": data.get("image_filename", ""),
         "created_by": data.get("created_by", ""),
         "created_date": now,
         "updated_date": now,
@@ -105,8 +107,8 @@ def create_medicine(data: dict) -> dict:
                     batch_number, quantity, unit, purchase_price, supplier_id, supplier,
                     supplier_contact, manufacturing_date, expiry_date, min_stock_threshold,
                     storage_location, facility, document_s3_key, document_filename,
-                    created_by, created_date, updated_date
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    image_s3_key, image_filename, created_by, created_date, updated_date
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     item["medicine_id"],
@@ -128,6 +130,8 @@ def create_medicine(data: dict) -> dict:
                     item["facility"],
                     item["document_s3_key"],
                     item["document_filename"],
+                    item["image_s3_key"],
+                    item["image_filename"],
                     item["created_by"],
                     now,
                     now,
@@ -276,6 +280,11 @@ def update_medicine(medicine_id: str, data: dict) -> dict | None:
                     "UPDATE medicines SET document_s3_key = ?, document_filename = ? WHERE medicine_id = ?",
                     (data["document_s3_key"], data.get("document_filename", ""), medicine_id),
                 )
+            if data.get("image_s3_key"):
+                conn.execute(
+                    "UPDATE medicines SET image_s3_key = ?, image_filename = ? WHERE medicine_id = ?",
+                    (data["image_s3_key"], data.get("image_filename", ""), medicine_id),
+                )
         return get_medicine_by_id(medicine_id)
 
     table = get_table("DYNAMODB_MEDICINES_TABLE")
@@ -322,6 +331,12 @@ def update_medicine(medicine_id: str, data: dict) -> dict | None:
         update_parts.append("document_filename = :doc_name")
         expr_values[":doc_key"] = data["document_s3_key"]
         expr_values[":doc_name"] = data.get("document_filename", "")
+
+    if data.get("image_s3_key"):
+        update_parts.append("image_s3_key = :img_key")
+        update_parts.append("image_filename = :img_name")
+        expr_values[":img_key"] = data["image_s3_key"]
+        expr_values[":img_name"] = data.get("image_filename", "")
 
     try:
         resp = table.update_item(

@@ -92,7 +92,7 @@
         <input type="date" name="expiry_date" value="{{ form_data.get('expiry_date', '') }}" class="form-control" required />
       </div>
 
-      <div class="col-md-6">
+      <div class="col-md-4">
         <label class="form-label small fw-semibold">Facility / Department</label>
         <select name="facility" class="form-select">
           {% for fac in facilities %}
@@ -100,8 +100,12 @@
           {% endfor %}
         </select>
       </div>
-      <div class="col-md-6">
-        <label class="form-label small fw-semibold">Medicine / Supplier Document (Amazon S3)</label>
+      <div class="col-md-4">
+        <label class="form-label small fw-semibold">Medicine Image (Private S3)</label>
+        <input type="file" name="medicine_image" class="form-control" accept=".png,.jpg,.jpeg" />
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small fw-semibold">Invoice / Document (Private S3)</label>
         <input type="file" name="medicine_document" class="form-control" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.csv,.txt" />
       </div>
     </div>
