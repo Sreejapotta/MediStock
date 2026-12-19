@@ -1,0 +1,12 @@
+version: 1.0
+runtime: python311
+build:
+  commands:
+    build:
+      - pip3 install -r requirements.txt
+run:
+  runtime-version: 3.11
+  command: python3 -m gunicorn --workers 2 --bind 0.0.0.0:8000 wsgi:application
+  network:
+    port: 8000
+    env: PORT
